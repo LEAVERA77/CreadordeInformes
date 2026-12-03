@@ -423,16 +423,19 @@
     const LIMITE_URBANO_MIN = 90;  // 1 h 30 min
     const LIMITE_RURAL_MIN = 180;  // 3 h
 
-    // Columnas técnicas que no tiene sentido agrupar como categoría
+    // Columnas técnicas de texto libre/ID que no se agrupan como categoría
     const COLUMNAS_EXCLUIDAS = new Set([
-      "distrito", "zona", "n° incidencia", "n°incidencia", "direccion", "dirección",
-      "tiempo asignacion (hs)", "tiempo respuesta", "en término", "en termino",
-      "fuera de término", "fuera de termino", "observaciones", "defecto_falla",
-      "usuarios_afec", "temperatura", "precipitaciones", "mes"
+      "distrito", "n° incidencia", "n°incidencia", "direccion", "dirección",
+      "en término", "en termino", "fuera de término", "fuera de termino",
+      "observaciones", "defecto_falla", "temperatura", "precipitaciones", "mes"
+    ]);
+
+    const COLUMNAS_ESPECIALES_SIEMPRE_INCLUIDAS = new Set([
+      "zona", "usuarios_afec", "tiempo asignacion (hs)", "tiempo respuesta"
     ]);
 
     const COLUMNAS_RECOMENDADAS_PATTERNS = [
-      "empa", "localidad", "motivo", "causa", "clasificaci"
+      "empa", "localidad", "motivo", "zona", "usuarios_afec", "asignacion", "respuesta"
     ];
 
     let datosCargados = null;       // { rows, rawCols, analizables, meta, fileName }
@@ -573,8 +576,9 @@
         const obj = {
           _raw: raw,
           Distrito: "", LOCALIDAD: "", EMPA: "", Zona: "", Dia: "", Mes: "",
-          MOTIVO_RECLAMO: "", N_Incidencia: "", Tiempo_respuesta: "",
-          En_termino: 0, Fuera_de_termino: 0, Respuesta_min: null
+          MOTIVO_RECLAMO: "", N_Incidencia: "", Tiempo_asignacion: "", Tiempo_respuesta: "",
+          Usuarios_afec: 0, En_termino: 0, Fuera_de_termino: 0,
+          Asignacion_min: null, Respuesta_min: null
         };
         for (const [k, v] of Object.entries(raw)) {
           const low = k.trim().toLowerCase();
@@ -586,11 +590,14 @@
           else if (low === "mes") obj.Mes = v.trim();
           else if (low.includes("motivo")) obj.MOTIVO_RECLAMO = v.trim();
           else if (low.includes("incidencia")) obj.N_Incidencia = v.trim();
+          else if (low.includes("asignacion") || low.includes("asignación")) obj.Tiempo_asignacion = v.trim();
           else if (low.includes("respuesta")) obj.Tiempo_respuesta = v.trim();
+          else if (low.includes("usuarios")) obj.Usuarios_afec = parseInt(v, 10) || 0;
           else if (low.includes("en término") || low.includes("en termino")) obj.En_termino = parseInt(v, 10) || 0;
           else if (low.includes("fuera de término") || low.includes("fuera de termino")) obj.Fuera_de_termino = parseInt(v, 10) || 0;
         }
         if (obj.Zona === "URBANO" || obj.Zona === "RURAL") {
+          obj.Asignacion_min = parseTiempoMin(obj.Tiempo_asignacion);
           obj.Respuesta_min = parseTiempoMin(obj.Tiempo_respuesta);
           normalized.push(obj);
         }
@@ -600,6 +607,7 @@
       const analizables = detectedCols.filter(col => {
         const low = col.trim().toLowerCase();
         if (COLUMNAS_EXCLUIDAS.has(low)) return false;
+        if (COLUMNAS_ESPECIALES_SIEMPRE_INCLUIDAS.has(low)) return true;
         const vals = new Set(normalized.map(r => (r._raw[col] || "").trim()).filter(Boolean));
         return vals.size >= 1 && vals.size <= 60;
       });
@@ -654,19 +662,55 @@
       return map;
     }
 
+    function categoriaParaColumna(r, colName) {
+      const low = colName.trim().toLowerCase();
+      if (low.includes("usuarios")) {
+        const u = r.Usuarios_afec || 0;
+        if (u === 0) return "0 usuarios";
+        if (u === 1) return "1 usuario";
+        if (u <= 5) return "2 a 5 usuarios";
+        if (u <= 20) return "6 a 20 usuarios";
+        return "Más de 20 usuarios";
+      }
+      if (low.includes("asignacion") || low.includes("asignación")) {
+        const m = r.Asignacion_min;
+        if (m === null) return "Sin registro";
+        if (m <= 5) return "≤ 5 min";
+        if (m <= 15) return "6 a 15 min";
+        if (m <= 30) return "16 a 30 min";
+        return "> 30 min";
+      }
+      if (low.includes("respuesta")) {
+        const m = r.Respuesta_min;
+        if (m === null) return "Sin registro";
+        if (m <= 30) return "≤ 30 min";
+        if (m <= 60) return "31 a 60 min";
+        if (m <= 90) return "1 h 01 a 1 h 30 min";
+        if (m <= 180) return "1 h 31 a 3 h 00 min";
+        return "> 3 h";
+      }
+      if (low === "zona") return r.Zona || "(Sin dato)";
+      return (r._raw[colName] || "").trim() || "(Sin dato)";
+    }
+
     function analizarColumna(sub, colName) {
       const res = [];
-      for (const [val, g] of groupBy(sub, r => (r._raw[colName] || "").trim() || "(Sin dato)")) {
+      for (const [val, g] of groupBy(sub, r => categoriaParaColumna(r, colName))) {
         const casos = g.length;
         const fuera = g.reduce((s, r) => s + r.Fuera_de_termino, 0);
         const pct = casos > 0 ? (fuera / casos) * 100 : 0;
-        const validMins = g.map(r => r.Respuesta_min).filter(v => v !== null);
-        const media = validMins.length ? validMins.reduce((a, b) => a + b, 0) / validMins.length : null;
+        const usuarios = g.reduce((s, r) => s + (r.Usuarios_afec || 0), 0);
+        const validResp = g.map(r => r.Respuesta_min).filter(v => v !== null);
+        const mediaResp = validResp.length ? validResp.reduce((a, b) => a + b, 0) / validResp.length : null;
+        const validAsig = g.map(r => r.Asignacion_min).filter(v => v !== null);
+        const mediaAsig = validAsig.length ? validAsig.reduce((a, b) => a + b, 0) / validAsig.length : null;
         res.push({
-          categoria: val, casos, fuera, pct,
+          categoria: val, casos, fuera, pct, usuarios,
           pct_str: fmtPctPunto(pct),
-          media_min: media,
-          respuesta_media_str: fmtHmTexto(media)
+          asig_min: mediaAsig,
+          asig_media_str: fmtHmTexto(mediaAsig),
+          media_min: mediaResp,
+          respuesta_media_str: fmtHmTexto(mediaResp)
         });
       }
       res.sort((a, b) => (b.pct - a.pct) || (b.fuera - a.fuera) || (b.casos - a.casos) || a.categoria.localeCompare(b.categoria));
@@ -683,15 +727,19 @@
         const casos = sub.length;
         const fuera = sub.reduce((s, r) => s + r.Fuera_de_termino, 0);
         const enTerm = casos - fuera;
+        const usuarios = sub.reduce((s, r) => s + (r.Usuarios_afec || 0), 0);
         const tasa = casos > 0 ? (fuera / casos) * 100 : 0;
         const aTerm = casos > 0 ? 100 - tasa : 0;
         const validMins = sub.map(r => r.Respuesta_min).filter(v => v !== null);
         const media = validMins.length ? validMins.reduce((a, b) => a + b, 0) / validMins.length : null;
+        const validAsig = sub.map(r => r.Asignacion_min).filter(v => v !== null);
+        const asigMedia = validAsig.length ? validAsig.reduce((a, b) => a + b, 0) / validAsig.length : null;
         return {
-          zona: nombre, casos, fuera, en_termino: enTerm,
+          zona: nombre, casos, fuera, en_termino: enTerm, usuarios,
           tasa_vencida: tasa, tasa_vencida_str: fmtPctComa(tasa),
           a_termino: aTerm, a_termino_str: fmtPctComa(aTerm),
           limite: limiteTxt, limite_min: limiteMin,
+          asig_min: asigMedia, asig_str: fmtHmTexto(asigMedia),
           media_min: media, media_str: fmtHmTexto(media)
         };
       }
@@ -1014,6 +1062,99 @@
       return { titulo, dataUrl: canvas.toDataURL("image/png"), width, height };
     }
 
+    function dibujarGraficoUsuariosPorZona(generales) {
+      const scale = 2.5, width = 720, height = 240;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#1A1A1A";
+      ctx.font = "600 14px Calibri, Segoe UI, Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Usuarios afectados por Zona (Urbana vs Rural)", width / 2, 24);
+
+      const padLeft = 150, padRight = 130, padTop = 54, barH = 38, gap = 32;
+      const plotW = width - padLeft - padRight;
+      const maxU = Math.max(...generales.map(g => g.usuarios), 10);
+
+      generales.forEach((g, idx) => {
+        const y = padTop + idx * (barH + gap);
+        const w = (g.usuarios / maxU) * plotW;
+        ctx.fillStyle = idx === 0 ? "#1B5E6F" : "#2E7D8A";
+        ctx.fillRect(padLeft, y, Math.max(w, 2), barH);
+
+        ctx.fillStyle = "#1A1A1A";
+        ctx.font = "600 12px Calibri, Segoe UI, Arial, sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`Zona ${g.zona}`, padLeft - 12, y + barH / 2);
+
+        ctx.textAlign = "left";
+        ctx.font = "600 11.5px Calibri, Segoe UI, Arial, sans-serif";
+        ctx.fillText(`${g.usuarios.toLocaleString("es-AR")} usuarios (${g.casos} casos)`, padLeft + w + 10, y + barH / 2);
+      });
+
+      return { titulo: "Usuarios afectados por Zona", dataUrl: canvas.toDataURL("image/png"), width, height };
+    }
+
+    function dibujarGraficoAsignacionVsRespuesta(generales) {
+      const scale = 2.5, width = 720, height = 270;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#1A1A1A";
+      ctx.font = "600 14px Calibri, Segoe UI, Arial, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Tiempo promedio de Asignación vs Respuesta por Zona (hs / min)", width / 2, 24);
+
+      const padLeft = 150, padRight = 140, padTop = 52, barH = 22, pairGap = 36;
+      const plotW = width - padLeft - padRight;
+      const maxM = Math.max(...generales.map(g => Math.max(g.media_min || 0, g.asig_min || 0)), 180) * 1.15;
+
+      generales.forEach((g, idx) => {
+        const yBase = padTop + idx * (barH * 2 + 8 + pairGap);
+        const wAsig = ((g.asig_min || 0) / maxM) * plotW;
+        const wResp = ((g.media_min || 0) / maxM) * plotW;
+
+        ctx.fillStyle = "#E09F3E";
+        ctx.fillRect(padLeft, yBase, Math.max(wAsig, 2), barH);
+        ctx.fillStyle = "#1A1A1A";
+        ctx.font = "400 11px Calibri, Segoe UI, Arial, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`Asig: ${g.asig_str}`, padLeft + wAsig + 8, yBase + barH / 2);
+
+        ctx.fillStyle = "#1B5E6F";
+        ctx.fillRect(padLeft, yBase + barH + 6, Math.max(wResp, 2), barH);
+        ctx.fillStyle = "#1A1A1A";
+        ctx.fillText(`Resp: ${g.media_str} (Lím. ${g.limite})`, padLeft + wResp + 8, yBase + barH + 6 + barH / 2);
+
+        ctx.font = "600 12px Calibri, Segoe UI, Arial, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(`Zona ${g.zona}`, padLeft - 12, yBase + barH + 3);
+      });
+
+      const ly = height - 22;
+      ctx.fillStyle = "#E09F3E"; ctx.fillRect(width / 2 - 175, ly - 6, 12, 12);
+      ctx.fillStyle = "#1A1A1A"; ctx.font = "400 11.5px Calibri, Segoe UI, Arial, sans-serif";
+      ctx.textAlign = "left"; ctx.fillText("Tiempo de asignación (media)", width / 2 - 157, ly);
+      ctx.fillStyle = "#1B5E6F"; ctx.fillRect(width / 2 + 30, ly - 6, 12, 12);
+      ctx.fillStyle = "#1A1A1A"; ctx.fillText("Tiempo de respuesta (media)", width / 2 + 48, ly);
+
+      return { titulo: "Tiempo de asignación vs respuesta por Zona", dataUrl: canvas.toDataURL("image/png"), width, height };
+    }
+
     function dataUrlToUint8Array(dataUrl) {
       const base64 = dataUrl.split(",")[1];
       const bin = atob(base64);
@@ -1143,12 +1284,18 @@
         hHeading("1. Indicadores generales del distrito", 0),
         bodyP("Tiempos máximos de atención vigentes: 1 h 30 min (90 min) en Zona Urbana y 3 h (180 min) en Zona Rural.", 19, 80),
         makeTable(
-          ["Zona", "Casos", "Fuera de término", "Tasa vencida", "A término", "Respuesta media", "Límite máximo"],
-          r.generales.map(g => [g.zona, g.casos, g.fuera, g.tasa_vencida_str, g.a_termino_str, g.media_str, g.limite]),
-          [13, 10, 15, 14, 14, 18, 16],
-          [0, 3]
+          ["Zona", "Casos", "Usuarios afec.", "Fuera térm.", "Tasa vencida", "Asig. media", "Resp. media", "Límite"],
+          r.generales.map(g => [g.zona, g.casos, g.usuarios, g.fuera, g.tasa_vencida_str, g.asig_str, g.media_str, g.limite]),
+          [11, 9, 13, 11, 13, 15, 15, 13],
+          [0, 4]
         )
       );
+
+      // Gráficos de Usuarios afectados y Asignación vs Respuesta
+      const gUsr = graficosGenerados.find(g => g.key === "usuarios_zona");
+      const gAsig = graficosGenerados.find(g => g.key === "asig_vs_resp");
+      if (gUsr) children.push(makeChartParagraph(gUsr));
+      if (gAsig) children.push(makeChartParagraph(gAsig));
 
       // Secciones dinámicas por cada columna seleccionada
       let secNum = 2;
@@ -1336,6 +1483,14 @@
       gGen.key = "general";
       graficosGenerados.push(gGen);
 
+      const gUsr = dibujarGraficoUsuariosPorZona(r.generales);
+      gUsr.key = "usuarios_zona";
+      graficosGenerados.push(gUsr);
+
+      const gAsig = dibujarGraficoAsignacionVsRespuesta(r.generales);
+      gAsig.key = "asig_vs_resp";
+      graficosGenerados.push(gAsig);
+
       r.porColumna.forEach(bloque => {
         if (bloque.urbano.length) {
           const gU = dibujarGraficoBarrasColumna(bloque.urbano, `Urbano · % fuera de término por ${bloque.columna}`);
@@ -1366,6 +1521,7 @@
         ? `<span class="privacy-badge">🔒 Filtrado exclusivo para ${empaSeleccionada} · No incluye datos de otras EMPAs</span>`
         : "";
 
+      const totalUsuarios = (gUrb.usuarios || 0) + (gRur.usuarios || 0);
       document.getElementById("kpiGrid").innerHTML = `
         <div class="kpi-card">
           <div class="kpi-label">Total de incidencias</div>
@@ -1373,19 +1529,19 @@
           <div class="kpi-sub">${gUrb.casos} urbanas · ${gRur.casos} rurales</div>
         </div>
         <div class="kpi-card">
+          <div class="kpi-label">Usuarios afectados</div>
+          <div class="kpi-value">${totalUsuarios.toLocaleString("es-AR")}</div>
+          <div class="kpi-sub">${gUrb.usuarios} urbanos · ${gRur.usuarios} rurales</div>
+        </div>
+        <div class="kpi-card">
           <div class="kpi-label">Urbana fuera de término</div>
           <div class="kpi-value">${gUrb.tasa_vencida_str}</div>
-          <div class="kpi-sub">${gUrb.fuera}/${gUrb.casos} casos · Media ${gUrb.media_str} (Lím. 1h 30m)</div>
+          <div class="kpi-sub">${gUrb.fuera}/${gUrb.casos} · Asig ${gUrb.asig_str} · Resp ${gUrb.media_str}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Rural fuera de término</div>
           <div class="kpi-value">${gRur.tasa_vencida_str}</div>
-          <div class="kpi-sub">${gRur.fuera}/${gRur.casos} casos · Media ${gRur.media_str} (Lím. 3h)</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Columnas analizadas</div>
-          <div class="kpi-value">${selectedCols.length}</div>
-          <div class="kpi-sub">${graficosGenerados.length} gráficos comparativos</div>
+          <div class="kpi-sub">${gRur.fuera}/${gRur.casos} · Asig ${gRur.asig_str} · Resp ${gRur.media_str}</div>
         </div>
       `;
 
@@ -1407,9 +1563,9 @@
           id: "tab-gen",
           label: "1. Generales",
           html: buildHtmlTable(
-            ["Zona", "Casos", "Fuera de término", "Tasa vencida", "A término", "Respuesta media", "Límite máximo"],
-            r.generales.map(g => [g.zona, g.casos, g.fuera, g.tasa_vencida_str, g.a_termino_str, g.media_str, g.limite]),
-            [0, 3]
+            ["Zona", "Casos", "Usuarios afec.", "Fuera de término", "Tasa vencida", "Asig. media", "Resp. media", "Límite máximo"],
+            r.generales.map(g => [g.zona, g.casos, g.usuarios, g.fuera, g.tasa_vencida_str, g.asig_str, g.media_str, g.limite]),
+            [0, 4]
           )
         }
       ];
