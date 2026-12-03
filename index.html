@@ -749,12 +749,46 @@
           : "") +
         `Las tasas fuera de término deben interpretarse junto con el volumen de casos y la complejidad operativa de cada zona.`;
 
+      // Conclusión automática basada en datos y tiempos de respuesta
+      const conclusiones = [];
+      if (gUrb.casos > 0) {
+        const estadoMediaUrb = (gUrb.media_min !== null && gUrb.media_min > LIMITE_URBANO_MIN)
+          ? `supera el tiempo máximo de atención permitido (1 h 30 min)`
+          : `se mantiene dentro del tiempo máximo de atención permitido (1 h 30 min)`;
+        const peorUrb = demoras_urb.length
+          ? ` El caso más crítico registró ${demoras_urb[0].respuesta} (${demoras_urb[0].exceso} de exceso) en ${demoras_urb[0].localidad} por "${demoras_urb[0].motivo}".`
+          : "";
+        conclusiones.push(
+          `En Zona Urbana (${gUrb.casos} incidencias), la tasa fuera de término alcanzó ${gUrb.tasa_vencida_str} (${gUrb.fuera} casos vencidos) y el tiempo de respuesta promedio fue de ${gUrb.media_str}, valor que ${estadoMediaUrb}.${peorUrb}`
+        );
+      }
+      if (gRur.casos > 0) {
+        const estadoMediaRur = (gRur.media_min !== null && gRur.media_min > LIMITE_RURAL_MIN)
+          ? `supera el límite máximo vigente de 3 h`
+          : `se ubica por debajo del límite máximo vigente de 3 h`;
+        const peorRur = demoras_rur.length
+          ? ` La demora más elevada fue de ${demoras_rur[0].respuesta} (${demoras_rur[0].exceso} de exceso) en ${demoras_rur[0].localidad} por "${demoras_rur[0].motivo}".`
+          : "";
+        conclusiones.push(
+          `En Zona Rural (${gRur.casos} incidencias), la tasa fuera de término se ubicó en ${gRur.tasa_vencida_str} (${gRur.fuera} casos vencidos) con un tiempo de respuesta promedio de ${gRur.media_str}, lo cual ${estadoMediaRur}.${peorRur}`
+        );
+      }
+      const totalVencidos = gUrb.fuera + gRur.fuera;
+      const tasaGlobal = rows.length > 0 ? (totalVencidos / rows.length) * 100 : 0;
+      const focoAccion = empaSeleccionada
+        ? `Para la guardia ${empaSeleccionada}, se recomienda revisar la trazabilidad completa (aviso, asignación, despacho y arribo) de los reclamos con mayor exceso y reforzar la respuesta en los motivos y localidades con mayor tasa de vencimiento.`
+        : `A nivel distrital, se recomienda focalizar acciones correctivas sobre las localidades, motivos y EMPAs con tasas superiores al 25%, priorizando la auditoría de tiempos en los casos de demora excesiva para reducir los desvíos respecto a los límites de 1 h 30 min (urbano) y 3 h (rural).`;
+      conclusiones.push(
+        `En síntesis general, el ${fmtPctComa(100 - tasaGlobal)} de las incidencias analizadas fueron atendidas en término y el ${fmtPctComa(tasaGlobal)} (${totalVencidos} casos) excedieron los plazos establecidos. ${focoAccion}`
+      );
+
       return {
         metadatos: meta,
         empa_filtrada: empaSeleccionada,
         total_incidencias: rows.length,
         columnas_seleccionadas: selectedCols,
         sintesis: [p1, p2],
+        conclusiones,
         generales,
         porColumna,
         demoras_urb,
@@ -1058,11 +1092,11 @@
       }
 
       function makeChartParagraph(graf) {
-        const targetW = 560;
+        const targetW = 635;
         const targetH = Math.round((graf.height / graf.width) * targetW);
         return new D.Paragraph({
           alignment: D.AlignmentType.CENTER,
-          spacing: { before: 80, after: 100 },
+          spacing: { before: 100, after: 120 },
           children: [new D.ImageRun({
             data: dataUrlToUint8Array(graf.dataUrl),
             transformation: { width: targetW, height: targetH }
@@ -1173,7 +1207,10 @@
           r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
           [15, 15, 17, 17, 12, 11, 13],
           [0, 6]
-        )
+        ),
+
+        hHeading(`${secNum + 1}. Conclusión`, 260),
+        ...r.conclusiones.map(c => bodyP(c, 20, 110))
       );
 
       const headerText = `Informe de Calidad de Servicio - Distrito ${r.metadatos.distrito} - Enersa`;
@@ -1401,6 +1438,13 @@
           `<div class="zone-title">Zona Rural (Límite: 3 h)</div>` +
           buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
             r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]), [0, 6])
+      });
+
+      tabsDef.push({
+        id: "tab-concl",
+        label: `${tabsDef.length + 1}. Conclusión`,
+        html: `<div class="sintesis-box" style="margin-bottom:0;"><h3>Conclusión basada en los datos y tiempos de respuesta</h3>` +
+          r.conclusiones.map(c => `<p>${c}</p>`).join("") + `</div>`
       });
 
       tabsDef.forEach((t, i) => {
