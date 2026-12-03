@@ -20,7 +20,15 @@ pip install -r requirements.txt
 
 ## Uso
 
-### Procesar un archivo PDF específico
+### Interfaz Web Moderna (Recomendado)
+Iniciá el servidor web local:
+```bash
+python app.py
+```
+Luego abrí en tu navegador `http://localhost:5000`, arrastrá o seleccioná un archivo PDF cuyo nombre comience con `incidencias`, revisá la vista previa interactiva (KPIs, gráficos comparativos y tablas) y descargá el informe en `.docx`.
+
+### Línea de comandos (CLI)
+Procesar un archivo PDF específico:
 ```bash
 python generar_informe.py "Incidencias 2026.pdf"
 ```

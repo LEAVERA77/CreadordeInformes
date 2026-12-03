@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Creador de Informes · Calidad de Servicio</title>
+  <style>
+    :root {
+      --primary: #1B5E6F;
+      --primary-dark: #134654;
+      --accent: #2E7D8A;
+      --bg: #F3F6F8;
+      --surface: #FFFFFF;
+      --border: #DCE4EA;
+      --text: #16242D;
+      --muted: #5B6E7A;
+      --red: #C6413C;
+      --amber: #D98A2B;
+      --green: #2A9D6F;
+      --row-alt: #EDF3F7;
+      --radius: 14px;
+      --shadow: 0 10px 30px rgba(20, 50, 65, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 55%, var(--accent) 100%);
+      color: #fff;
+      padding: 28px 24px 72px;
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      display: grid;
+      place-items: center;
+      backdrop-filter: blur(6px);
+    }
+
+    .brand h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      font-size: 0.9rem;
+      opacity: 0.88;
+    }
+
+    .badge-format {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: -46px auto 56px;
+      padding: 0 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 28px;
+      margin-bottom: 22px;
+    }
+
+    /* Zona de carga */
+    .dropzone {
+      border: 2px dashed #B5C7D3;
+      border-radius: 12px;
+      padding: 44px 24px;
+      text-align: center;
+      background: #F9FBFC;
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #EEF6F8;
+      transform: translateY(-1px);
+    }
+
+    .dropzone-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 14px;
+      border-radius: 14px;
+      background: #E2EFF2;
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+    }
+
+    .dropzone h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .dropzone p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 18px;
+    }
+
+    .dropzone code {
+      background: #E6EFF4;
+      color: var(--primary-dark);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.86rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 20px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.18s ease;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: #EAF1F5;
+      color: var(--primary-dark);
+    }
+
+    .btn-secondary:hover {
+      background: #DCE8EE;
+    }
+
+    .btn-success {
+      background: var(--green);
+      color: #fff;
+    }
+
+    .btn-success:hover {
+      background: #22825B;
+      transform: translateY(-1px);
+    }
+
+    .alert {
+      display: none;
+      margin-top: 16px;
+      padding: 13px 16px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      font-weight: 500;
+    }
+
+    .alert-error {
+      background: #FDECEC;
+      border: 1px solid #F3C4C2;
+      color: #9A2B27;
+    }
+
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 36px 16px;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid #DCE8EE;
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      margin: 0 auto 14px;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Panel de resultados */
+    #resultadosSection { display: none; }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .result-title h2 {
+      font-size: 1.35rem;
+      color: var(--primary);
+    }
+
+    .result-title p {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .result-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .kpi-card {
+      background: #F8FBFD;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    .kpi-label {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+      margin: 4px 0 2px;
+    }
+
+    .kpi-sub {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .sintesis-box {
+      background: #F4F9FB;
+      border-left: 4px solid var(--primary);
+      border-radius: 0 10px 10px 0;
+      padding: 18px 20px;
+      margin-bottom: 22px;
+    }
+
+    .sintesis-box h3 {
+      font-size: 1rem;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+
+    .sintesis-box p {
+      font-size: 0.94rem;
+      margin-bottom: 8px;
+    }
+
+    .sintesis-box p:last-child { margin-bottom: 0; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .chart-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: #fff;
+      text-align: center;
+    }
+
+    .chart-box img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+    }
+
+    /* Pestañas de tablas */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      background: #EFF5F8;
+      color: var(--primary);
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .zone-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 14px 0 8px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: #E4ECF2;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    tbody tr:nth-child(odd) { background: var(--row-alt); }
+    tbody tr:nth-child(even) { background: #fff; }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .bold { font-weight: 700; }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.84rem;
+      padding: 12px 20px 32px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="13" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Creador de Informes de Calidad</h1>
+          <p>Análisis automático, gráficos comparativos y exportación en Word (.docx)</p>
+        </div>
+      </div>
+      <span class="badge-format">Salida: Microsoft Word (.docx)</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Tarjeta de carga -->
+    <section class="card" id="uploadCard">
+      <div class="dropzone" id="dropzone">
+        <div class="dropzone-icon">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <h2>Arrastrá tu archivo PDF de incidencias aquí</h2>
+        <p>El archivo debe ser <code>.pdf</code> y comenzar con la palabra <code>incidencias</code> (ej. <code>Incidencias 2026.pdf</code>)</p>
+        <button type="button" class="btn btn-primary" id="selectBtn">Seleccionar archivo PDF</button>
+        <input type="file" id="fileInput" accept=".pdf,application/pdf" hidden />
+      </div>
+
+      <div class="alert alert-error" id="errorBox"></div>
+
+      <div class="loading" id="loadingBox">
+        <div class="spinner"></div>
+        <p><strong>Procesando incidencias y generando el informe .docx...</strong></p>
+        <p style="color: var(--muted); font-size: 0.88rem;">Extrayendo tablas, calculando indicadores y renderizando gráficos comparativos.</p>
+      </div>
+    </section>
+
+    <!-- Sección de resultados -->
+    <section id="resultadosSection">
+      <div class="card">
+        <div class="result-header">
+          <div class="result-title">
+            <h2 id="resTitulo">Informe de Calidad de Servicio</h2>
+            <p id="resSubtitulo"></p>
+          </div>
+          <div class="result-actions">
+            <a id="downloadBtn" href="#" class="btn btn-success">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Descargar Informe (.docx)
+            </a>
+            <button type="button" class="btn btn-secondary" id="nuevoBtn">Cargar otro PDF</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="sintesis-box">
+          <h3>Síntesis ejecutiva</h3>
+          <div id="sintesisBody"></div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-box" id="chartUrbBox" style="display:none;">
+            <img id="chartUrbImg" alt="Gráfico EMPA Zona Urbana" />
+          </div>
+          <div class="chart-box" id="chartRurBox" style="display:none;">
+            <img id="chartRurImg" alt="Gráfico EMPA Zona Rural" />
+          </div>
+        </div>
+
+        <div class="tabs" id="tabsBar">
+          <button class="tab-btn active" data-tab="tab-gen">1. Generales</button>
+          <button class="tab-btn" data-tab="tab-empa">2. Por EMPA</button>
+          <button class="tab-btn" data-tab="tab-loc">3. Localidad y EMPA</button>
+          <button class="tab-btn" data-tab="tab-mot">4. Motivo del reclamo</button>
+          <button class="tab-btn" data-tab="tab-dem">5. Demoras excesivas</button>
+        </div>
+
+        <div class="tab-panel active" id="tab-gen"></div>
+        <div class="tab-panel" id="tab-empa"></div>
+        <div class="tab-panel" id="tab-loc"></div>
+        <div class="tab-panel" id="tab-mot"></div>
+        <div class="tab-panel" id="tab-dem"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Creador de Informes de Calidad de Servicio · Generación automática en formato Word (.docx)
+  </footer>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const selectBtn = document.getElementById("selectBtn");
+    const errorBox = document.getElementById("errorBox");
+    const loadingBox = document.getElementById("loadingBox");
+    const uploadCard = document.getElementById("uploadCard");
+    const resultadosSection = document.getElementById("resultadosSection");
+    const nuevoBtn = document.getElementById("nuevoBtn");
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.style.display = "block";
+    }
+
+    function hideError() {
+      errorBox.style.display = "none";
+      errorBox.textContent = "";
+    }
+
+    function buildTable(headers, rows, boldCols = []) {
+      const bSet = new Set(boldCols);
+      const thead = headers.map(h => `<th>${h}</th>`).join("");
+      const tbody = rows.map(r =>
+        "<tr>" + r.map((v, i) => `<td class="${bSet.has(i) ? "bold" : ""}">${v}</td>`).join("") + "</tr>"
+      ).join("");
+      return `<div class="table-wrap"><table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>`;
+    }
+
+    async function handleFile(file) {
+      hideError();
+      if (!file) return;
+
+      const name = file.name || "";
+      if (!name.toLowerCase().endsWith(".pdf")) {
+        showError("El archivo seleccionado debe ser un PDF (.pdf).");
+        return;
+      }
+      if (!name.toLowerCase().startsWith("incidencias")) {
+        showError(`El nombre del archivo debe comenzar con "incidencias" (recibido: "${name}").`);
+        return;
+      }
+
+      dropzone.style.display = "none";
+      loadingBox.style.display = "block";
+
+      const formData = new FormData();
+      formData.append("archivo", file);
+
+      try {
+        const res = await fetch("/api/procesar", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || "No se pudo procesar el archivo.");
+        }
+        renderResultados(data);
+        uploadCard.style.display = "none";
+        resultadosSection.style.display = "block";
+      } catch (err) {
+        dropzone.style.display = "block";
+        showError(err.message || "Error inesperado al procesar el archivo.");
+      } finally {
+        loadingBox.style.display = "none";
+      }
+    }
+
+    function renderResultados(data) {
+      const r = data.resultados;
+      const meta = r.metadatos;
+      const gUrb = r.generales[0];
+      const gRur = r.generales[1];
+
+      document.getElementById("resTitulo").textContent = `Distrito ${meta.distrito} · Informe de Calidad`;
+      document.getElementById("resSubtitulo").textContent = `Período: ${meta.periodo} · Archivo listo: ${data.docx_name}`;
+
+      const dlBtn = document.getElementById("downloadBtn");
+      dlBtn.href = data.download_url;
+      dlBtn.setAttribute("download", data.docx_name);
+
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Total de incidencias</div>
+          <div class="kpi-value">${data.total_incidencias}</div>
+          <div class="kpi-sub">${gUrb.casos} urbanas · ${gRur.casos} rurales</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fuera de término · Urbana</div>
+          <div class="kpi-value">${gUrb.tasa_vencida_str}</div>
+          <div class="kpi-sub">${gUrb.fuera} de ${gUrb.casos} casos (límite ${gUrb.limite})</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fuera de término · Rural</div>
+          <div class="kpi-value">${gRur.tasa_vencida_str}</div>
+          <div class="kpi-sub">${gRur.fuera} de ${gRur.casos} casos (límite ${gRur.limite})</div>
+        </div>
+      `;
+
+      document.getElementById("sintesisBody").innerHTML = r.sintesis.map(p => `<p>${p}</p>`).join("");
+
+      const cUrb = document.getElementById("chartUrbBox");
+      const cRur = document.getElementById("chartRurBox");
+      if (data.graficos.urbano) {
+        document.getElementById("chartUrbImg").src = data.graficos.urbano;
+        cUrb.style.display = "block";
+      } else { cUrb.style.display = "none"; }
+
+      if (data.graficos.rural) {
+        document.getElementById("chartRurImg").src = data.graficos.rural;
+        cRur.style.display = "block";
+      } else { cRur.style.display = "none"; }
+
+      // Tab 1: Generales
+      document.getElementById("tab-gen").innerHTML = buildTable(
+        ["Zona", "Casos", "Fuera de término", "Tasa vencida", "A término", "Límite"],
+        r.generales.map(g => [g.zona, g.casos, g.fuera, g.tasa_vencida_str, g.a_termino_str, g.limite]),
+        [0, 3]
+      );
+
+      // Tab 2: EMPA
+      document.getElementById("tab-empa").innerHTML =
+        `<div class="zone-title">Zona Urbana</div>` +
+        buildTable(
+          ["EMPA / Guardia", "Casos", "Fuera de término", "% fuera", "Respuesta media*"],
+          r.empa_urb.map(x => [x.empa, x.casos, x.fuera, x.pct_str, x.respuesta_media_str]),
+          [0, 3]
+        ) +
+        `<div class="zone-title">Zona Rural</div>` +
+        buildTable(
+          ["EMPA / Guardia", "Casos", "Fuera de término", "% fuera", "Respuesta media*"],
+          r.empa_rur.map(x => [x.empa, x.casos, x.fuera, x.pct_str, x.respuesta_media_str]),
+          [0, 3]
+        );
+
+      // Tab 3: Localidad y EMPA
+      document.getElementById("tab-loc").innerHTML =
+        `<div class="zone-title">Zona Urbana</div>` +
+        buildTable(
+          ["EMPA / guardia", "Localidad", "Casos", "Fuera de término", "% fuera"],
+          r.loc_urb.map(x => [x.empa, x.localidad, x.casos, x.fuera, x.pct_str]),
+          [0]
+        ) +
+        `<div class="zone-title">Zona Rural</div>` +
+        buildTable(
+          ["EMPA / Guardia", "Localidad", "Casos", "Fuera de término", "% fuera"],
+          r.loc_rur.map(x => [x.empa, x.localidad, x.casos, x.fuera, x.pct_str]),
+          [0]
+        );
+
+      // Tab 4: Motivos
+      document.getElementById("tab-mot").innerHTML =
+        `<div class="zone-title">Zona Urbana</div>` +
+        buildTable(
+          ["Motivo del reclamo", "Casos", "Fuera de término", "% fuera"],
+          r.motivos_urb.map(x => [x.motivo, x.casos, x.fuera, x.pct_str]),
+          [0]
+        ) +
+        `<div class="zone-title">Zona Rural</div>` +
+        buildTable(
+          ["Motivo del reclamo", "Casos", "Fuera de término", "% fuera"],
+          r.motivos_rur.map(x => [x.motivo, x.casos, x.fuera, x.pct_str]),
+          [0]
+        );
+
+      // Tab 5: Demoras
+      document.getElementById("tab-dem").innerHTML =
+        `<div class="zone-title">Zona Urbana</div>` +
+        buildTable(
+          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
+          r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
+          [0, 6]
+        ) +
+        `<div class="zone-title">Zona Rural</div>` +
+        buildTable(
+          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
+          r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
+          [0, 6]
+        );
+    }
+
+    // Eventos de carga
+    selectBtn.addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    nuevoBtn.addEventListener("click", () => {
+      fileInput.value = "";
+      resultadosSection.style.display = "none";
+      uploadCard.style.display = "block";
+      dropzone.style.display = "block";
+      hideError();
+    });
+
+    // Pestañas
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+  </script>
+</body>
+</html>
