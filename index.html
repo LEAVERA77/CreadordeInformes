@@ -768,6 +768,7 @@
             localidad: r.LOCALIDAD,
             empa: r.EMPA,
             motivo: r.MOTIVO_RECLAMO,
+            usuarios: r.Usuarios_afec,
             respuesta: fmtHmReloj(r.Respuesta_min),
             limite: fmtHmReloj(limiteMin),
             exceso: fmtHmReloj(r.exceso_min, true)
@@ -1343,17 +1344,17 @@
         bodyP(`Casos marcados “Fuera de término” con mayores tiempos de respuesta en el Distrito ${r.metadatos.distrito}. El exceso se calcula sobre el límite máximo de atención por zona (1 h 30 min urbano; 3 h rural).`, 19, 80),
         zHeading("Zona Urbana"),
         makeTable(
-          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
-          r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
-          [15, 15, 17, 17, 12, 11, 13],
-          [0, 6]
+          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
+          r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
+          [14, 14, 15, 16, 10, 10, 9, 12],
+          [0, 7]
         ),
         zHeading("Zona Rural"),
         makeTable(
-          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
-          r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
-          [15, 15, 17, 17, 12, 11, 13],
-          [0, 6]
+          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
+          r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
+          [14, 14, 15, 16, 10, 10, 9, 12],
+          [0, 7]
         ),
 
         hHeading(`${secNum + 1}. Conclusión`, 260),
@@ -1589,11 +1590,11 @@
         label: `${tabsDef.length + 1}. Demoras excesivas`,
         html:
           `<div class="zone-title">Zona Urbana (Límite: 1 h 30 min)</div>` +
-          buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
-            r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]), [0, 6]) +
+          buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
+            r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 7]) +
           `<div class="zone-title">Zona Rural (Límite: 3 h)</div>` +
-          buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
-            r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]), [0, 6])
+          buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
+            r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 7])
       });
 
       tabsDef.push({
