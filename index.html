@@ -159,6 +159,31 @@
       padding: 4px 10px; font-weight: 700; color: var(--primary-dark);
     }
 
+    .empa-filter-box {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+      background: #EEF6F8; border: 1px solid #C4DCE4; border-radius: 10px;
+      padding: 13px 16px; margin-bottom: 18px;
+    }
+    .empa-filter-box label {
+      font-size: 0.9rem; font-weight: 700; color: var(--primary-dark);
+    }
+    .empa-filter-box select {
+      flex: 1; min-width: 240px; max-width: 420px;
+      padding: 8px 12px; border-radius: 8px;
+      border: 1.5px solid #9FC2CE; background: #fff;
+      font-size: 0.92rem; font-weight: 600; color: var(--text);
+      cursor: pointer;
+    }
+    .empa-filter-hint {
+      font-size: 0.82rem; color: var(--muted); width: 100%;
+    }
+    .privacy-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #E4F5EC; border: 1px solid #A9DFC2; color: #196B48;
+      padding: 5px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700;
+      margin-top: 6px;
+    }
+
     .col-chips {
       display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;
     }
@@ -325,6 +350,16 @@
         <span class="limit-pill">Zona Rural: 3 h (180 min)</span>
       </div>
 
+      <div class="empa-filter-box">
+        <label for="empaFilter">🏢 Filtrar informe por EMPA a cargo de guardia:</label>
+        <select id="empaFilter">
+          <option value="">Todas las EMPAs (Informe general del distrito)</option>
+        </select>
+        <div class="empa-filter-hint">
+          Si elegís una EMPA específica, el informe y el archivo <code>.docx</code> incluirán <strong>únicamente</strong> los datos de esa EMPA, ocultando por completo el resto para envío confidencial.
+        </div>
+      </div>
+
       <div class="col-chips" id="colChips"></div>
 
       <div class="config-actions">
@@ -343,6 +378,7 @@
           <div class="result-title">
             <h2 id="resTitulo">Informe de Calidad de Servicio</h2>
             <p id="resSubtitulo"></p>
+            <div id="privacyBadgeContainer"></div>
           </div>
           <div class="result-actions">
             <button type="button" id="downloadBtn" class="btn btn-success">
@@ -414,6 +450,8 @@
     const resultadosSection = document.getElementById("resultadosSection");
     const colChips = document.getElementById("colChips");
     const selectedCountTxt = document.getElementById("selectedCountTxt");
+    const empaFilter = document.getElementById("empaFilter");
+    const privacyBadgeContainer = document.getElementById("privacyBadgeContainer");
 
     function showError(msg) { errorBox.textContent = msg; errorBox.style.display = "block"; }
     function hideError() { errorBox.style.display = "none"; errorBox.textContent = ""; }
@@ -635,8 +673,9 @@
       return res;
     }
 
-    function ejecutarAnalisis(selectedCols) {
-      const { rows, meta } = datosCargados;
+    function ejecutarAnalisis(selectedCols, empaSeleccionada = "") {
+      const { rows: allRows, meta } = datosCargados;
+      const rows = empaSeleccionada ? allRows.filter(r => r.EMPA === empaSeleccionada) : allRows;
       const urb = rows.filter(r => r.Zona === "URBANO");
       const rur = rows.filter(r => r.Zona === "RURAL");
 
@@ -692,8 +731,11 @@
 
       // Síntesis ejecutiva
       const gUrb = generales[0], gRur = generales[1];
+      const alcanceTxt = empaSeleccionada
+        ? `exclusivamente de la EMPA/guardia ${empaSeleccionada} en el Distrito ${meta.distrito}`
+        : `asociadas al Distrito ${meta.distrito}`;
       const p1 =
-        `Se analizaron ${rows.length} incidencias asociadas al Distrito ${meta.distrito}: ` +
+        `Se analizaron ${rows.length} incidencias ${alcanceTxt}: ` +
         `${gUrb.casos} urbanas y ${gRur.casos} rurales. La tasa global fuera de término resulta ` +
         `${gUrb.tasa_vencida_str} en zona urbana (${gUrb.fuera} casos; respuesta media ${gUrb.media_str}) y ` +
         `${gRur.tasa_vencida_str} en zona rural (${gRur.fuera} casos; respuesta media ${gRur.media_str}). ` +
@@ -701,11 +743,15 @@
 
       const colsTexto = selectedCols.length ? selectedCols.join(", ") : "Indicadores generales";
       const p2 =
-        `Este informe desglosa los indicadores según las dimensiones seleccionadas por el usuario: ${colsTexto}. ` +
+        `Este informe desglosa los indicadores según las dimensiones seleccionadas: ${colsTexto}. ` +
+        (empaSeleccionada
+          ? `Los resultados corresponden de forma exclusiva a ${empaSeleccionada} (sin incluir registros de otras EMPAs). `
+          : "") +
         `Las tasas fuera de término deben interpretarse junto con el volumen de casos y la complejidad operativa de cada zona.`;
 
       return {
         metadatos: meta,
+        empa_filtrada: empaSeleccionada,
         total_incidencias: rows.length,
         columnas_seleccionadas: selectedCols,
         sintesis: [p1, p2],
@@ -1034,7 +1080,9 @@
           alignment: D.AlignmentType.CENTER,
           spacing: { before: 0, after: 60 },
           children: [new D.TextRun({
-            text: `Distrito ${r.metadatos.distrito} - Enersa · Análisis por dimensiones seleccionadas`,
+            text: r.empa_filtrada
+              ? `Distrito ${r.metadatos.distrito} - Enersa · Informe exclusivo EMPA: ${r.empa_filtrada}`
+              : `Distrito ${r.metadatos.distrito} - Enersa · Análisis por dimensiones seleccionadas`,
             bold: true, size: 23, font: "Calibri", color: "1A1A1A"
           })]
         }),
@@ -1216,10 +1264,34 @@
       return `<div class="table-wrap"><table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     }
 
+    function renderEmpaFilter(rows) {
+      const counts = {};
+      for (const r of rows) {
+        if (r.EMPA) counts[r.EMPA] = (counts[r.EMPA] || 0) + 1;
+      }
+      const empas = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+      empaFilter.innerHTML = `<option value="">Todas las EMPAs (${rows.length} casos · Informe general)</option>`;
+      for (const e of empas) {
+        const opt = document.createElement("option");
+        opt.value = e;
+        opt.textContent = `${e} (${counts[e]} casos)`;
+        empaFilter.appendChild(opt);
+      }
+    }
+
     function actualizarVistaResultados() {
       const selectedCols = getSelectedColumns();
-      const r = ejecutarAnalisis(selectedCols);
+      const empaSeleccionada = empaFilter.value || "";
+      const r = ejecutarAnalisis(selectedCols, empaSeleccionada);
       ultimoAnalisis = r;
+
+      const slugDist = r.metadatos.distrito.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
+      if (empaSeleccionada) {
+        const slugEmpa = empaSeleccionada.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+        ultimoDocxNombre = `Informe Calidad ${slugDist} - ${slugEmpa}.docx`;
+      } else {
+        ultimoDocxNombre = `Informe Calidad ${slugDist} Detallado.docx`;
+      }
 
       // Generar todos los gráficos
       graficosGenerados = [];
@@ -1248,9 +1320,14 @@
       }
 
       const gUrb = r.generales[0], gRur = r.generales[1];
-      document.getElementById("resTitulo").textContent = `Informe de Calidad de Servicio - Distrito ${r.metadatos.distrito} - Enersa`;
+      document.getElementById("resTitulo").textContent = empaSeleccionada
+        ? `Informe Exclusivo: ${empaSeleccionada} · Distrito ${r.metadatos.distrito}`
+        : `Informe de Calidad de Servicio - Distrito ${r.metadatos.distrito} - Enersa`;
       document.getElementById("resSubtitulo").textContent =
-        `Período: ${r.metadatos.periodo} · ${graficosGenerados.length} gráficos generados · Listo para exportar a ${ultimoDocxNombre}`;
+        `Período: ${r.metadatos.periodo} · ${graficosGenerados.length} gráficos generados · Archivo: ${ultimoDocxNombre}`;
+      privacyBadgeContainer.innerHTML = empaSeleccionada
+        ? `<span class="privacy-badge">🔒 Filtrado exclusivo para ${empaSeleccionada} · No incluye datos de otras EMPAs</span>`
+        : "";
 
       document.getElementById("kpiGrid").innerHTML = `
         <div class="kpi-card">
@@ -1376,6 +1453,7 @@
         const slug = meta.distrito.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
         ultimoDocxNombre = `Informe Calidad ${slug} Detallado.docx`;
 
+        renderEmpaFilter(extracted.rows);
         renderColumnSelector(extracted.analizables);
         uploadCard.style.display = "none";
         configCard.style.display = "block";
@@ -1417,6 +1495,7 @@
       updateSelectedCount();
     });
 
+    empaFilter.addEventListener("change", actualizarVistaResultados);
     document.getElementById("btnActualizarAnalisis").addEventListener("click", actualizarVistaResultados);
     document.getElementById("downloadBtn").addEventListener("click", descargarDocx);
     document.getElementById("btnCambiarPdf").addEventListener("click", () => {
