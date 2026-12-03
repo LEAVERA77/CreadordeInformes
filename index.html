@@ -669,7 +669,7 @@
           respuesta_media_str: fmtHmTexto(media)
         });
       }
-      res.sort((a, b) => (b.fuera - a.fuera) || (b.pct - a.pct) || (b.casos - a.casos) || a.categoria.localeCompare(b.categoria));
+      res.sort((a, b) => (b.pct - a.pct) || (b.fuera - a.fuera) || (b.casos - a.casos) || a.categoria.localeCompare(b.categoria));
       return res;
     }
 
@@ -1092,11 +1092,11 @@
       }
 
       function makeChartParagraph(graf) {
-        const targetW = 635;
+        const targetW = 685;
         const targetH = Math.round((graf.height / graf.width) * targetW);
         return new D.Paragraph({
           alignment: D.AlignmentType.CENTER,
-          spacing: { before: 100, after: 120 },
+          spacing: { before: 100, after: 140 },
           children: [new D.ImageRun({
             data: dataUrlToUint8Array(graf.dataUrl),
             transformation: { width: targetW, height: targetH }
@@ -1220,7 +1220,7 @@
           properties: {
             page: {
               size: { width: 11906, height: 16838 }, // A4
-              margin: { top: 1150, bottom: 1050, left: 1020, right: 1020 }
+              margin: { top: 1050, bottom: 950, left: 800, right: 800 }
             }
           },
           headers: {
