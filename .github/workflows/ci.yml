@@ -1,0 +1,44 @@
+name: CI - Verificación del Creador de Informes
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verificar sintaxis e importaciones
+        run: |
+          python -m py_compile app.py generar_informe.py parser_incidencias.py analizador.py graficos.py generador_docx.py
+          python -c "import app, generar_informe, parser_incidencias, analizador, graficos, generador_docx; print('Todos los módulos importados correctamente.')"
+
+      - name: Probar endpoints de la interfaz web
+        run: |
+          python -c "
+          from app import app
+          client = app.test_client()
+          resp = client.get('/')
+          assert resp.status_code == 200, f'Status inesperado: {resp.status_code}'
+          assert b'Creador de Informes' in resp.data
+          resp_err = client.post('/api/procesar')
+          assert resp_err.status_code == 400
+          print('Interfaz web verificada correctamente.')
+          "
