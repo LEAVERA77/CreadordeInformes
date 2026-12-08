@@ -686,14 +686,14 @@
       document.getElementById("tab-dem").innerHTML =
         `<div class="zone-title">Zona Urbana</div>` +
         buildTable(
-          ["N.º incidencia", "Fecha", "Hora observación", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
-          r.demoras_urb.map(x => [x.incidencia, x.fecha, x.hora_registro, x.dia, x.nis, x.medidor, x.cliente, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
+          ["N.º incidencia", "Fecha", "Fecha/hora reclamo*", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
+          r.demoras_urb.map(x => [x.incidencia, x.fecha, x.hora_reclamo, x.dia, x.nis, x.medidor, x.cliente, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
           [0, 6]
         ) +
         `<div class="zone-title">Zona Rural</div>` +
         buildTable(
-          ["N.º incidencia", "Fecha", "Hora observación", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
-          r.demoras_rur.map(x => [x.incidencia, x.fecha, x.hora_registro, x.dia, x.nis, x.medidor, x.cliente, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
+          ["N.º incidencia", "Fecha", "Fecha/hora reclamo*", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
+          r.demoras_rur.map(x => [x.incidencia, x.fecha, x.hora_reclamo, x.dia, x.nis, x.medidor, x.cliente, x.localidad, x.empa, x.motivo, x.respuesta, x.limite, x.exceso]),
           [0, 6]
         );
     }

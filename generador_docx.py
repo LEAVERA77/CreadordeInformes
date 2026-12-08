@@ -388,7 +388,7 @@ def generar_informe_docx(resultados: dict[str, Any], ruta_salida: str | Path) ->
         f"en el detalle de {distrito}. El exceso se calcula frente al límite por zona (1 h 30 min urbano; 3 h rural). "
         f"Se ordenan por exceso absoluto. Son casos prioritarios para reconstruir la secuencia "
         f"aviso–asignación–despacho–arribo–normalización, no evidencia aislada de responsabilidad causal. "
-        f"La fecha se obtiene de Día/Mes y año del número de incidencia; la hora registrada se toma de la primera marca horaria disponible en las observaciones. "
+        f"La fecha se obtiene de Día/Mes y año del número de incidencia; la fecha/hora de reclamo se aproxima con la primera marca horaria disponible en el historial de operador/observaciones. "
         f"NIS, medidor y nombre del cliente se muestran cuando la fuente los aporta; de lo contrario se indica —.",
         size=9.5,
         space_after=4.0,
@@ -397,12 +397,12 @@ def generar_informe_docx(resultados: dict[str, Any], ruta_salida: str | Path) ->
     _add_zone_heading(doc, "Zona Urbana")
     _add_styled_table(
         doc,
-        headers=["N.º incidencia", "Fecha", "Hora observación", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
+        headers=["N.º incidencia", "Fecha", "Fecha/hora reclamo*", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
         rows=[
             [
                 r["incidencia"],
                 r.get("fecha", "—"),
-                r.get("hora_registro", "—"),
+                r.get("hora_reclamo", "—"),
                 r.get("dia", "—"),
                 r.get("nis", "—"),
                 r.get("medidor", "—"),
@@ -423,12 +423,12 @@ def generar_informe_docx(resultados: dict[str, Any], ruta_salida: str | Path) ->
     _add_zone_heading(doc, "Zona rural", space_before=10.0)
     _add_styled_table(
         doc,
-        headers=["N.º incidencia", "Fecha", "Hora observación", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
+        headers=["N.º incidencia", "Fecha", "Fecha/hora reclamo*", "Día", "NIS", "Medidor", "Cliente", "Localidad", "EMPA / guardia", "Motivo", "Respuesta", "Límite", "Exceso"],
         rows=[
             [
                 r["incidencia"],
                 r.get("fecha", "—"),
-                r.get("hora_registro", "—"),
+                r.get("hora_reclamo", "—"),
                 r.get("dia", "—"),
                 r.get("nis", "—"),
                 r.get("medidor", "—"),
