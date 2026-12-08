@@ -161,6 +161,12 @@ def analizar_incidencias(df: pd.DataFrame, metadatos: dict[str, str]) -> dict[st
             filas.append(
                 {
                     "incidencia": str(row["N_Incidencia"]),
+                    "fecha": str(row.get("Fecha_incidencia", "") or "—"),
+                    "hora_registro": str(row.get("Fecha_hora_registro", "") or "—"),
+                    "dia": str(row.get("Dia_semana", "") or "—"),
+                    "nis": str(row.get("NIS", "") or "—"),
+                    "medidor": str(row.get("Medidor", "") or "—"),
+                    "cliente": str(row.get("Nombre_cliente", "") or "—"),
                     "localidad": str(row["LOCALIDAD"]),
                     "empa": str(row["EMPA"]),
                     "motivo": str(row["MOTIVO_RECLAMO"]),

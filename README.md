@@ -44,3 +44,6 @@ python generar_informe.py ./carpeta_pdfs --salida-dir ./informes_generados
 ```
 
 > **Nota:** El programa valida automáticamente que el archivo de entrada sea `.pdf` y que su nombre comience con la palabra `incidencias`.
+
+
+La tabla de reclamos puntuales incluye fecha, marca horaria disponible, día de semana, NIS, medidor y nombre del cliente cuando esos campos están presentes en el PDF. Si la fuente no contiene un campo, el informe lo muestra como —; no se infieren identificadores. La hora derivada de Observaciones es la primera marca del historial y no necesariamente la hora de ingreso del reclamo.

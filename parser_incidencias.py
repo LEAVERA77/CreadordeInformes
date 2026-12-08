@@ -177,6 +177,12 @@ def normalizar_dataframe(df: pd.DataFrame) -> pd.DataFrame:
             col_map[col] = "MOTIVO_RECLAMO"
         elif "incidencia" in low:
             col_map[col] = "N_Incidencia"
+        elif low in {"nis", "n.is", "nis cliente", "n° nis", "numero nis"} or "nis" in low:
+            col_map[col] = "NIS"
+        elif "medidor" in low or "contador" in low:
+            col_map[col] = "Medidor"
+        elif "nombre del cliente" in low or low in {"cliente", "titular", "nombre cliente"}:
+            col_map[col] = "Nombre_cliente"
         elif "respuesta" in low:
             col_map[col] = "Tiempo_respuesta"
         elif "en término" in low or "en termino" in low:
@@ -203,6 +209,34 @@ def normalizar_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     df["Fuera_de_termino"] = pd.to_numeric(df.get("Fuera_de_termino", 0), errors="coerce").fillna(0).astype(int)
     df["En_termino"] = pd.to_numeric(df.get("En_termino", 0), errors="coerce").fillna(0).astype(int)
+    for req in ["NIS", "Medidor", "Nombre_cliente"]:
+        if req not in df.columns:
+            df[req] = ""
+        df[req] = df[req].fillna("").astype(str).str.strip()
+
+    # La fecha de la incidencia se reconstruye con Día/Mes y el año del número.
+    df["Fecha_incidencia"] = ""
+    df["Dia_semana"] = ""
+    if "Dia" in df.columns and "Mes" in df.columns:
+        from datetime import date
+        anios = df["N_Incidencia"].astype(str).str.extract(r"^(20\d{2})-")[0]
+        for idx in df.index:
+            try:
+                fecha = date(int(anios.loc[idx]), int(df.at[idx, "Mes"]), int(df.at[idx, "Dia"]))
+                df.at[idx, "Fecha_incidencia"] = fecha.strftime("%d/%m/%Y")
+                df.at[idx, "Dia_semana"] = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"][fecha.weekday()]
+            except (ValueError, TypeError):
+                pass
+
+    # Observaciones suele contener marcas horarias de gestión; conservamos la primera marca legible,
+    # sin asumir que representa el momento del reclamo.
+    obs_cols = [c for c in df.columns if c.strip().lower() in {"observaciones", "operador_cod"}]
+    df["Fecha_hora_registro"] = ""
+    if obs_cols:
+        texto_marcas = df[obs_cols].fillna("").astype(str).agg(" ".join, axis=1)
+        marcas = texto_marcas.str.extract(r"(\d{2}/\d{2}/20\d{2}\s+\d{2}:\d{2}(?::\d{2})?)")[0]
+        df["Fecha_hora_registro"] = marcas.fillna("").str.strip()
+
     df["Respuesta_min"] = df["Tiempo_respuesta"].apply(parsear_tiempo_a_minutos)
 
     return df
