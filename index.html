@@ -465,26 +465,21 @@
       return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(m[3] || "0", 10) / 60);
     }
 
-    function normalizarCuadrilla(areaTecnica, cuadrillaFuente, localidad) {
+    function normalizarCuadrilla(areaTecnica, cuadrillaFuente) {
       const area = String(areaTecnica || "").trim().toUpperCase();
-      const localidadUpper = String(localidad || "").trim().toUpperCase();
       const raw = String(cuadrillaFuente || "").trim().toUpperCase().replace(/\s+/g, " ");
       if (!raw) return "";
 
-      // Cuadrillas SITE: conservar los cuatro códigos tal como figuran en el listado del usuario.
-      if (/^BOV-RUR-0[12]$/.test(raw)) return raw;
+      // Agrupaciones solicitadas: las cuatro cuadrillas indicadas quedan bajo SITE.
+      if (/^BOV-RUR-0[12]$/.test(raw)) return "SITE";
       if (/^BOVRIL-0[12]$/.test(raw)) {
-        if (area.includes("SITE")) return raw;
+        if (area.includes("SITE")) return "SITE";
         if (area.includes("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
         return `REVISAR · ${raw}`;
       }
-      if (raw === "PBLCAS-MIF") return "PIEDRAS BLANCAS - MIFER";
+      // Todas las cuadrillas cuyo código contiene MIF/MIFER se agregan al grupo ENERSA SANTA ELENA.
+      if (raw.includes("MIFER") || raw.includes("MIF")) return "ENERSA SANTA ELENA";
       if (raw === "M.GRADE-01" || raw === "MGRADE-01") return "MARÍA GRANDE - ENERSA";
-      if (/^MIFER-0[12]$/.test(raw)) {
-        return area.includes("SANTA ELENA") || localidadUpper.includes("SANTA ELENA")
-          ? "SANTA ELENA - MIFER"
-          : "PIEDRAS BLANCAS - MIFER";
-      }
       return `REVISAR · ${raw}`;
     }
 
@@ -573,7 +568,7 @@
             detectedBins = [
               [50, 67, "DISTRITO"], [67, 95, "AREA_TECNICA"], [95, 131, "LOCALIDAD"],
               [131, 159, "ALIMENTADOR_TRAFO"], [159, 208, "LINEA"], [208, 221, "CIRCUITO"],
-              [221, 235, "Zona"], [235, 254, "ANIO"], [254, 262, "N_Incidencia"],
+              [221, 235, "Zona"], [235, 254, "AÑO"], [254, 262, "N_Incidencia"],
               [262, 275, "DEFECTO"], [275, 299, "MOTIVO"], [299, 305, "USUARIOS_AFEC"],
               [305, 319, "DIRECCION"], [319, 338, "FECHA_RECIBIDO"], [338, 358, "FECHA_ATENDIDO"],
               [358, 372, "CUADRILLA"], [372, 385, "DESCRIPCION"], [385, 394, "ESTADO"],
@@ -588,7 +583,7 @@
             detectedCols = detectedBins.map(b => b[2]);
             detectedColCenters = detectedBins.map(b => (b[0] + b[1]) / 2);
           } else {
-            detectedCols = headerItems.map(it => it.txt);
+            detectedCols = headerItems.map(it => it.txt.trim().toLowerCase() === "anio" ? "AÑO" : it.txt);
             detectedColCenters = headerItems.map(it => (it.x0 + it.x1) / 2);
             for (const h of headerItems) {
               const low = h.txt.toLowerCase();
@@ -699,7 +694,7 @@
           if (!obj.N_Incidencia.startsWith('20') && obj.Anio) obj.N_Incidencia = `${obj.Anio}-${obj.N_Incidencia}`;
         }
         obj.Cuadrilla_fuente = obj.Cuadrilla;
-        if (obj.Cuadrilla) obj.Cuadrilla = normalizarCuadrilla(obj.Area_tecnica, obj.Cuadrilla_fuente, obj.LOCALIDAD);
+        if (obj.Cuadrilla) obj.Cuadrilla = normalizarCuadrilla(obj.Area_tecnica, obj.Cuadrilla_fuente);
         if (!obj.EMPA) obj.EMPA = obj.Cuadrilla || obj.Area_tecnica;
         if (obj.Zona === "URBANO" || obj.Zona === "RURAL") {
           obj.Asignacion_min = parseTiempoMin(obj.Tiempo_asignacion);
