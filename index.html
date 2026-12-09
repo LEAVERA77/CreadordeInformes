@@ -470,20 +470,27 @@
       return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(m[3] || "0", 10) / 60);
     }
 
-    function normalizarEmpresa(areaTecnica, localidad) {
+    function normalizarEmpresa(areaTecnica, localidad, linea) {
       const normalizar = valor => String(valor || "")
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
         .toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
       const area = normalizar(areaTecnica);
       const loc = normalizar(localidad);
+      const lin = normalizar(linea);
       const empiezaConUna = (texto, opciones) => opciones.some(nombre => texto === nombre || texto.startsWith(`${nombre} `));
+
+      // Estas líneas de Hasenkamp, El Pingo, Cerrito, Irigoyen, Sosa, María Grande y Ruta 44
+      // pertenecen a Enersa María Grande, aunque AREA_TECNICA indique SITE.
+      if (["HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "MARIA GRANDE", "RUTA 44", "ARROYO MATURRANGO"].some(t => lin.includes(t))) {
+        return "MARÍA GRANDE - ENERSA";
+      }
 
       // La localidad determina el prestador según la distribución operativa indicada.
       if (loc.startsWith("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
       if (empiezaConUna(loc, ["SANTA ELENA", "PIEDRAS BLANCAS", "HERNANDARIAS", "PUERTO ALGARROBO"])) {
         return "ENERSA SANTA ELENA";
       }
-      if (empiezaConUna(loc, ["MARIA GRANDE", "SOSA", "TABOSSI", "VIALE", "ARROYO BURGOS"])) {
+      if (empiezaConUna(loc, ["MARIA GRANDE", "SOSA", "TABOSSI", "VIALE", "ARROYO BURGOS", "ARROYO MATURRANGO"])) {
         return "MARÍA GRANDE - ENERSA";
       }
       if (loc) return "SITE"; // Todas las demás localidades corresponden a SITE.
@@ -639,7 +646,11 @@
                 const climaMatch = it.txt.match(/(vientos?\s+fuert\w*|vientos?|tormentas?|lluvias?|normal(?!izado)|granizo|nieve|heladas?|neblina|niebla|rafagas?|sudestada|inundacion)/i);
                 if (climaMatch) {
                   const descripcion = it.txt.slice(0, climaMatch.index).trim();
-                  if (descripcion) rawObj.DESCRIPCION = rawObj.DESCRIPCION ? `${rawObj.DESCRIPCION} ${descripcion}` : descripcion;
+                  // PDF.js puede anteponer la localidad "PIEDRAS BLAN" al estado por una superposición de celdas;
+                  // no convertir ese residuo en una descripción de incidencia.
+                  if (descripcion && !/^PIEDRAS BLAN(?:CAS)?$/i.test(descripcion)) {
+                    rawObj.DESCRIPCION = rawObj.DESCRIPCION ? `${rawObj.DESCRIPCION} ${descripcion}` : descripcion;
+                  }
                   rawObj.ESTADO = rawObj.ESTADO ? `${rawObj.ESTADO} ${climaMatch[1]}` : climaMatch[1];
                   continue;
                 }
@@ -733,7 +744,7 @@
         }
         obj.Cuadrilla_fuente = obj.Cuadrilla;
         if (layoutNuevoIncidencias) {
-          obj.Empresa = normalizarEmpresa(obj.Area_tecnica, obj.LOCALIDAD);
+          obj.Empresa = normalizarEmpresa(obj.Area_tecnica, obj.LOCALIDAD, raw.LINEA);
           obj.EMPA = obj.Empresa;
         } else {
           obj.Empresa = obj.EMPA;
