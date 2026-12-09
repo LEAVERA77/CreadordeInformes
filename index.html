@@ -484,13 +484,18 @@
       if (["HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "MARIA GRANDE", "RUTA 44", "ARROYO MATURRANGO"].some(t => lin.includes(t))) {
         return "MARÍA GRANDE - ENERSA";
       }
+      // 5D41 Puerto Algarrobo pertenece a Enersa Santa Elena aunque algunas filas
+      // del PDF arrastren AREA_TECNICA=SITE y una localidad ajena en ese campo.
+      if (lin.includes("5D41") || lin.includes("PUERTO ALGARROBO")) {
+        return "ENERSA SANTA ELENA";
+      }
 
       // La localidad determina el prestador según la distribución operativa indicada.
       if (loc.startsWith("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
       if (empiezaConUna(loc, ["SANTA ELENA", "PIEDRAS BLANCAS", "HERNANDARIAS", "PUERTO ALGARROBO"])) {
         return "ENERSA SANTA ELENA";
       }
-      if (empiezaConUna(loc, ["MARIA GRANDE", "SOSA", "TABOSSI", "VIALE", "ARROYO BURGOS", "ARROYO MATURRANGO"])) {
+      if (empiezaConUna(loc, ["MARIA GRANDE", "HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "SOSA", "TABOSSI", "VIALE", "ARROYO BURGOS", "ARROYO MATURRANGO", "RUTA 44"])) {
         return "MARÍA GRANDE - ENERSA";
       }
       if (loc) return "SITE"; // Todas las demás localidades corresponden a SITE.
