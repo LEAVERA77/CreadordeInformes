@@ -482,13 +482,14 @@
       const cuadrillasBovrilRural = ["BOV RUR 01", "BOV RUR 02"].includes(cuadrilla);
       const empiezaConUna = (texto, opciones) => opciones.some(nombre => texto === nombre || texto.startsWith(`${nombre} `));
 
-      // BOV-RUR se asigna por localidad: Bovril a Electro Bovril; el resto a SITE.
-      if (cuadrillasBovrilRural) {
-        return loc.startsWith("BOVRIL") ? "BOVRIL URBANO - ELECTRO BOVRIL" : "SITE";
-      }
-      // BOVRIL-01/02 son Electro Bovril solo cuando la localidad fuente es Bovril;
-      // en las demás localidades se continúa con la asignación geográfica.
-      if (cuadrillasBovrilUrbano && loc.startsWith("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
+      // Estas localidades tienen asignación empresarial fija y prevalecen sobre LINEA y cuadrilla.
+      if (empiezaConUna(loc, ["SAUCE DE LUNA"])) return "SITE";
+      if (loc.startsWith("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
+      // MIFER y PBLCAS-MIF corresponden a Enersa Santa Elena, no a María Grande.
+      if (cuadrilla.includes("MIFER") || cuadrilla.includes("PBLCAS MIF")) return "ENERSA SANTA ELENA";
+      // BOV-RUR pertenece a SITE salvo cuando la localidad (ya filtrada arriba) es Bovril.
+      if (cuadrillasBovrilRural) return "SITE";
+      // BOVRIL-01/02 siguen la empresa que corresponde a la localidad fuente.
 
       // Estas líneas de Hasenkamp, El Pingo, Cerrito, Irigoyen, Sosa, María Grande y Ruta 44
       // pertenecen a Enersa María Grande, aunque AREA_TECNICA indique SITE.
@@ -532,7 +533,7 @@
         "SITE": ["ALCARAZ", "SAUCE DE LUNA", "SIR LEONARD"],
         "BOVRIL URBANO ELECTRO BOVRIL": ["BOVRIL"],
         "ENERSA SANTA ELENA": ["PIEDRAS BLANCAS", "SANTA ELENA", "HERNANDARIAS"],
-        "MARIA GRANDE ENERSA": ["MARIA GRANDE", "HASENKAMP", "SOSA", "TABOSSI", "VIALE", "EL PINGO"]
+        "MARIA GRANDE ENERSA": ["MARIA GRANDE", "HASENKAMP", "EL PINGO"]
       };
       if (!Object.prototype.hasOwnProperty.call(localidadesUrbanas, emp)) return zonaActual;
       if (emp === "SITE" && empiezaConUna(loc, ["ALCARAZ 1"])) return "RURAL";
@@ -1034,7 +1035,7 @@
       const colsTexto = selectedCols.length ? selectedCols.join(", ") : "Indicadores generales";
       const usaAreaTecnica = datosCargados.rawCols.some(c => c.trim().toLowerCase() === "area_tecnica");
       const notaAsignacion = usaAreaTecnica
-        ? `La empresa se asigna por línea y localidad según las reglas operativas indicadas: Hasenkamp, El Pingo, Cerrito, Irigoyen, Rural Sosa, María Grande, Ruta 44 y Arroyo Maturrango corresponden a María Grande - Enersa; 5D41 Puerto Algarrobo a Enersa Santa Elena; Bovril a Electro Bovril; Santa Elena, Piedras Blancas y Hernandarias a Enersa Santa Elena; las demás localidades a SITE. Se consideran urbanas Alcaraz, Sauce de Luna y Sir Leonard en SITE; Bovril en Electro Bovril; Piedras Blancas, Santa Elena y Hernandarias en Enersa Santa Elena; María Grande, Hasenkamp, Sosa, Tabossi, Viale y El Pingo en María Grande - Enersa. Las demás localidades de cada empresa se clasifican como rurales. `
+        ? `La empresa se asigna por línea y localidad: Sauce de Luna pertenece a SITE y Bovril a Electro Bovril; las líneas Hasenkamp, El Pingo, Cerrito, Irigoyen, Rural Sosa, María Grande, Ruta 44 y Arroyo Maturrango a María Grande - Enersa; 5D41 Puerto Algarrobo a Enersa Santa Elena. MIFER y PBLCAS-MIF corresponden a Enersa Santa Elena; M.GRADE-01 a María Grande salvo las excepciones por localidad; BOVRIL-01/02 se asignan según localidad y BOV-RUR a SITE salvo en Bovril. Se consideran urbanas Alcaraz, Sauce de Luna y Sir Leonard en SITE; Bovril en Electro Bovril; Piedras Blancas, Santa Elena y Hernandarias en Enersa Santa Elena; María Grande, Hasenkamp y El Pingo en María Grande - Enersa. Sosa, Tabossi y Viale, y las demás localidades no enumeradas, se clasifican como rurales. `
         : "";
       const p2 =
         `Este informe desglosa los indicadores según las dimensiones seleccionadas: ${colsTexto}. ` +
