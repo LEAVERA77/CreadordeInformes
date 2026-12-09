@@ -507,6 +507,23 @@
       return "SITE";
     }
 
+    function normalizarZonaPorLocalidad(empresa, localidad, zonaActual) {
+      const normalizar = valor => String(valor || "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      const emp = normalizar(empresa);
+      const loc = normalizar(localidad);
+      const empiezaConUna = (texto, opciones) => opciones.some(nombre => texto === nombre || texto.startsWith(`${nombre} `));
+      const localidadesUrbanas = {
+        "SITE": ["ALCARAZ", "SAUCE DE LUNA", "SIR LEONARD"],
+        "BOVRIL URBANO ELECTRO BOVRIL": ["BOVRIL"],
+        "ENERSA SANTA ELENA": ["PIEDRAS BLANCAS", "SANTA ELENA", "HERNANDARIAS"],
+        "MARIA GRANDE ENERSA": ["MARIA GRANDE", "HASENKAMP", "SOSA", "TABOSSI", "VIALE", "EL PINGO"]
+      };
+      if (!Object.prototype.hasOwnProperty.call(localidadesUrbanas, emp)) return zonaActual;
+      return empiezaConUna(loc, localidadesUrbanas[emp]) ? "URBANO" : "RURAL";
+    }
+
     function normalizarEstadoClimatico(valor) {
       const estado = String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
       if (/\bNORMAL\b/.test(estado)) return "Normal";
@@ -754,6 +771,8 @@
         } else {
           obj.Empresa = obj.EMPA;
         }
+        // La zona se determina por empresa y localidad según el criterio operativo indicado.
+        obj.Zona = normalizarZonaPorLocalidad(obj.Empresa, obj.LOCALIDAD, obj.Zona);
         if (obj.Zona === "URBANO" || obj.Zona === "RURAL") {
           obj.Asignacion_min = parseTiempoMin(obj.Tiempo_asignacion);
           obj.Respuesta_min = parseTiempoMin(obj.Tiempo_respuesta);
@@ -993,7 +1012,7 @@
       const colsTexto = selectedCols.length ? selectedCols.join(", ") : "Indicadores generales";
       const usaAreaTecnica = datosCargados.rawCols.some(c => c.trim().toLowerCase() === "area_tecnica");
       const notaAsignacion = usaAreaTecnica
-        ? `La empresa asignada se toma de AREA_TECNICA y se corrige con las localidades indicadas: Bovril corresponde a Electro Bovril; Santa Elena, Piedras Blancas, Hernandarias y Puerto Algarrobo a Enersa Santa Elena; María Grande, Sosa, Tabossi, Viale y Arroyo Burgos a María Grande - Enersa; las demás localidades a SITE. `
+        ? `La empresa se asigna por línea y localidad según las reglas operativas indicadas: Hasenkamp, El Pingo, Cerrito, Irigoyen, Rural Sosa, María Grande, Ruta 44 y Arroyo Maturrango corresponden a María Grande - Enersa; 5D41 Puerto Algarrobo a Enersa Santa Elena; Bovril a Electro Bovril; Santa Elena, Piedras Blancas y Hernandarias a Enersa Santa Elena; las demás localidades a SITE. Se consideran urbanas Alcaraz, Sauce de Luna y Sir Leonard en SITE; Bovril en Electro Bovril; Piedras Blancas, Santa Elena y Hernandarias en Enersa Santa Elena; María Grande, Hasenkamp, Sosa, Tabossi, Viale y El Pingo en María Grande - Enersa. Las demás localidades de cada empresa se clasifican como rurales. `
         : "";
       const p2 =
         `Este informe desglosa los indicadores según las dimensiones seleccionadas: ${colsTexto}. ` +
