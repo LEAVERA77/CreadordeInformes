@@ -478,16 +478,26 @@
       const loc = normalizar(localidad);
       const lin = normalizar(linea);
       const cuadrilla = normalizar(cuadrillaFuente);
+      const cuadrillasBovrilUrbano = ["BOVRIL 01", "BOVRIL 02"].includes(cuadrilla);
+      const cuadrillasBovrilRural = ["BOV RUR 01", "BOV RUR 02"].includes(cuadrilla);
       const empiezaConUna = (texto, opciones) => opciones.some(nombre => texto === nombre || texto.startsWith(`${nombre} `));
+
+      // BOV-RUR se asigna por localidad: Bovril a Electro Bovril; el resto a SITE.
+      if (cuadrillasBovrilRural) {
+        return loc.startsWith("BOVRIL") ? "BOVRIL URBANO - ELECTRO BOVRIL" : "SITE";
+      }
+      // BOVRIL-01/02 son Electro Bovril solo cuando la localidad fuente es Bovril;
+      // en las demás localidades se continúa con la asignación geográfica.
+      if (cuadrillasBovrilUrbano && loc.startsWith("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
 
       // Estas líneas de Hasenkamp, El Pingo, Cerrito, Irigoyen, Sosa, María Grande y Ruta 44
       // pertenecen a Enersa María Grande, aunque AREA_TECNICA indique SITE.
-      if (["HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "MARIA GRANDE", "RUTA 44", "ARROYO MATURRANGO"].some(t => lin.includes(t))) {
+      if (!cuadrillasBovrilUrbano && ["HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "MARIA GRANDE", "RUTA 44", "ARROYO MATURRANGO"].some(t => lin.includes(t))) {
         return "MARÍA GRANDE - ENERSA";
       }
       // 5D41 Puerto Algarrobo pertenece a Enersa Santa Elena aunque algunas filas
       // del PDF arrastren AREA_TECNICA=SITE y una localidad ajena en ese campo.
-      if (lin.includes("5D41") || lin.includes("PUERTO ALGARROBO")) {
+      if (!cuadrillasBovrilUrbano && (lin.includes("5D41") || lin.includes("PUERTO ALGARROBO"))) {
         return "ENERSA SANTA ELENA";
       }
       if (cuadrilla === "M GRADE 01") return "MARÍA GRANDE - ENERSA";
@@ -774,8 +784,11 @@
           obj.Empresa = normalizarEmpresa(obj.Area_tecnica, obj.LOCALIDAD, raw.LINEA, obj.Cuadrilla_fuente);
         } else {
           obj.Empresa = obj.EMPA;
-          if (normalizarEmpresa("", "", "", obj.Cuadrilla_fuente) === "MARÍA GRANDE - ENERSA") {
-            obj.Empresa = "MARÍA GRANDE - ENERSA";
+          const cuadrillaClave = String(obj.Cuadrilla_fuente || "").normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "").toUpperCase()
+            .replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+          if (["M GRADE 01", "BOVRIL 01", "BOVRIL 02", "BOV RUR 01", "BOV RUR 02"].includes(cuadrillaClave)) {
+            obj.Empresa = normalizarEmpresa("", obj.LOCALIDAD, "", obj.Cuadrilla_fuente);
           }
         }
         obj.EMPA = obj.Empresa;
