@@ -351,12 +351,12 @@
       </div>
 
       <div class="empa-filter-box">
-        <label for="empaFilter">🏢 Filtrar informe por cuadrilla / EMPA:</label>
+        <label for="empaFilter">🏢 Filtrar informe por empresa asignada:</label>
         <select id="empaFilter">
-          <option value="">Todas las cuadrillas / EMPAs (Informe general del distrito)</option>
+          <option value="">Todas las empresas (Informe general del distrito)</option>
         </select>
         <div class="empa-filter-hint">
-          Si elegís una EMPA específica, el informe y el archivo <code>.docx</code> incluirán <strong>únicamente</strong> los datos de esa EMPA, ocultando por completo el resto para envío confidencial.
+          Si elegís una empresa específica, el informe y el archivo <code>.docx</code> incluirán <strong>únicamente</strong> sus datos, ocultando por completo el resto para envío confidencial.
         </div>
       </div>
 
@@ -465,22 +465,29 @@
       return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(m[3] || "0", 10) / 60);
     }
 
-    function normalizarCuadrilla(areaTecnica, cuadrillaFuente) {
-      const area = String(areaTecnica || "").trim().toUpperCase();
-      const raw = String(cuadrillaFuente || "").trim().toUpperCase().replace(/\s+/g, " ");
-      if (!raw) return "";
+    function normalizarEmpresa(areaTecnica, localidad) {
+      const normalizar = valor => String(valor || "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      const area = normalizar(areaTecnica);
+      const loc = normalizar(localidad);
+      const empiezaConUna = (texto, opciones) => opciones.some(nombre => texto === nombre || texto.startsWith(`${nombre} `));
 
-      // Agrupaciones solicitadas: las cuatro cuadrillas indicadas quedan bajo SITE.
-      if (/^BOV-RUR-0[12]$/.test(raw)) return "SITE";
-      if (/^BOVRIL-0[12]$/.test(raw)) {
-        if (area.includes("SITE")) return "SITE";
-        if (area.includes("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
-        return `REVISAR · ${raw}`;
+      // La localidad determina el prestador según la distribución operativa indicada.
+      if (loc.startsWith("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
+      if (empiezaConUna(loc, ["SANTA ELENA", "PIEDRAS BLANCAS", "HERNANDARIAS", "PUERTO ALGARROBO"])) {
+        return "ENERSA SANTA ELENA";
       }
-      // Todas las cuadrillas cuyo código contiene MIF/MIFER se agregan al grupo ENERSA SANTA ELENA.
-      if (raw.includes("MIFER") || raw.includes("MIF")) return "ENERSA SANTA ELENA";
-      if (raw === "M.GRADE-01" || raw === "MGRADE-01") return "MARÍA GRANDE - ENERSA";
-      return `REVISAR · ${raw}`;
+      if (empiezaConUna(loc, ["MARIA GRANDE", "SOSA", "TABOSSI", "VIALE", "ARROYO BURGOS"])) {
+        return "MARÍA GRANDE - ENERSA";
+      }
+      if (loc) return "SITE"; // Todas las demás localidades corresponden a SITE.
+
+      // Si el PDF no trae localidad, usar AREA_TECNICA como respaldo.
+      if (area.includes("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
+      if (area.includes("SANTA ELENA")) return "ENERSA SANTA ELENA";
+      if (area.includes("MARIA GRANDE")) return "MARÍA GRANDE - ENERSA";
+      return "SITE";
     }
 
     function fmtHmTexto(min) {
@@ -656,7 +663,7 @@
           _raw: raw,
           Distrito: "", LOCALIDAD: "", EMPA: "", Zona: "", Dia: "", Mes: "",
           MOTIVO_RECLAMO: "", N_Incidencia: "", Tiempo_asignacion: "", Tiempo_respuesta: "",
-          Fecha_reclamo: "", Fecha_atencion: "", Anio: "", Area_tecnica: "", Cuadrilla: "", Cuadrilla_fuente: "",
+          Fecha_reclamo: "", Fecha_atencion: "", Anio: "", Area_tecnica: "", Empresa: "", Cuadrilla: "", Cuadrilla_fuente: "",
           Usuarios_afec: 0, En_termino: 0, Fuera_de_termino: 0,
           Asignacion_min: null, Respuesta_min: null
         };
@@ -694,8 +701,12 @@
           if (!obj.N_Incidencia.startsWith('20') && obj.Anio) obj.N_Incidencia = `${obj.Anio}-${obj.N_Incidencia}`;
         }
         obj.Cuadrilla_fuente = obj.Cuadrilla;
-        if (obj.Cuadrilla) obj.Cuadrilla = normalizarCuadrilla(obj.Area_tecnica, obj.Cuadrilla_fuente);
-        if (!obj.EMPA) obj.EMPA = obj.Cuadrilla || obj.Area_tecnica;
+        if (layoutNuevoIncidencias) {
+          obj.Empresa = normalizarEmpresa(obj.Area_tecnica, obj.LOCALIDAD);
+          obj.EMPA = obj.Empresa;
+        } else {
+          obj.Empresa = obj.EMPA;
+        }
         if (obj.Zona === "URBANO" || obj.Zona === "RURAL") {
           obj.Asignacion_min = parseTiempoMin(obj.Tiempo_asignacion);
           obj.Respuesta_min = parseTiempoMin(obj.Tiempo_respuesta);
@@ -776,7 +787,8 @@
 
     function categoriaParaColumna(r, colName) {
       const low = colName.trim().toLowerCase();
-      if (low === "cuadrilla") return r.Cuadrilla || "(Sin cuadrilla)";
+      if (low === "cuadrilla") return r.Cuadrilla_fuente || r.Cuadrilla || "(Sin cuadrilla)";
+      if (low === "area_tecnica") return r.Empresa || r.Area_tecnica || "(Sin empresa)";
       if (low.includes("usuarios")) {
         const u = r.Usuarios_afec || 0;
         if (u === 0) return "0 usuarios";
@@ -882,7 +894,7 @@
             dia: r.Dia_semana || "—",
             fecha_atencion: r.Fecha_atencion || "—",
             localidad: r.LOCALIDAD,
-            area_tecnica: r.Area_tecnica || "—",
+            area_tecnica: r.Empresa || r.Area_tecnica || "—",
             cuadrilla: r.Cuadrilla || "—",
             empa: r.EMPA,
             motivo: r.MOTIVO_RECLAMO,
@@ -899,7 +911,7 @@
       // Síntesis ejecutiva
       const gUrb = generales[0], gRur = generales[1];
       const alcanceTxt = empaSeleccionada
-        ? `exclusivamente de la cuadrilla/EMPA ${empaSeleccionada} en el Distrito ${meta.distrito}`
+        ? `exclusivamente de la empresa ${empaSeleccionada} en el Distrito ${meta.distrito}`
         : `asociadas al Distrito ${meta.distrito}`;
       const p1 =
         `Se analizaron ${rows.length} incidencias ${alcanceTxt}: ` +
@@ -909,11 +921,16 @@
         `Recordatorio de tiempos máximos de atención: 1 h 30 min (90 min) para reclamos urbanos y 3 h (180 min) para reclamos rurales.`;
 
       const colsTexto = selectedCols.length ? selectedCols.join(", ") : "Indicadores generales";
+      const usaAreaTecnica = datosCargados.rawCols.some(c => c.trim().toLowerCase() === "area_tecnica");
+      const notaAsignacion = usaAreaTecnica
+        ? `La empresa asignada se toma de AREA_TECNICA y se corrige con las localidades indicadas: Bovril corresponde a Electro Bovril; Santa Elena, Piedras Blancas, Hernandarias y Puerto Algarrobo a Enersa Santa Elena; María Grande, Sosa, Tabossi, Viale y Arroyo Burgos a María Grande - Enersa; las demás localidades a SITE. `
+        : "";
       const p2 =
         `Este informe desglosa los indicadores según las dimensiones seleccionadas: ${colsTexto}. ` +
         (empaSeleccionada
-          ? `Los resultados corresponden de forma exclusiva a ${empaSeleccionada} (sin incluir registros de otras EMPAs). `
+          ? `Los resultados corresponden de forma exclusiva a ${empaSeleccionada} (sin incluir otras empresas). `
           : "") +
+        notaAsignacion +
         `Las tasas fuera de término deben interpretarse junto con el volumen de casos y la complejidad operativa de cada zona.`;
 
       // Conclusión automática basada en datos y tiempos de respuesta
@@ -943,8 +960,8 @@
       const totalVencidos = gUrb.fuera + gRur.fuera;
       const tasaGlobal = rows.length > 0 ? (totalVencidos / rows.length) * 100 : 0;
       const focoAccion = empaSeleccionada
-        ? `Para la guardia ${empaSeleccionada}, se recomienda revisar la trazabilidad completa (aviso, asignación, despacho y arribo) de los reclamos con mayor exceso y reforzar la respuesta en los motivos y localidades con mayor tasa de vencimiento.`
-        : `A nivel distrital, se recomienda focalizar acciones correctivas sobre las localidades, motivos y EMPAs con tasas superiores al 25%, priorizando la auditoría de tiempos en los casos de demora excesiva para reducir los desvíos respecto a los límites de 1 h 30 min (urbano) y 3 h (rural).`;
+        ? `Para la empresa ${empaSeleccionada}, se recomienda revisar la trazabilidad completa (aviso, asignación, despacho y arribo) de los reclamos con mayor exceso y reforzar la respuesta en los motivos y localidades con mayor tasa de vencimiento.`
+        : `A nivel distrital, se recomienda focalizar acciones correctivas sobre las empresas, localidades y motivos con tasas superiores al 25%, priorizando la auditoría de tiempos en los casos de demora excesiva para reducir los desvíos respecto a los límites de 1 h 30 min (urbano) y 3 h (rural).`;
       conclusiones.push(
         `En síntesis general, el ${fmtPctComa(100 - tasaGlobal)} de las incidencias analizadas fueron atendidas en término y el ${fmtPctComa(tasaGlobal)} (${totalVencidos} casos) excedieron los plazos establecidos. ${focoAccion}`
       );
@@ -1375,7 +1392,7 @@
           spacing: { before: 0, after: 60 },
           children: [new D.TextRun({
             text: r.empa_filtrada
-              ? `Distrito ${r.metadatos.distrito} - Enersa · Informe exclusivo EMPA: ${r.empa_filtrada}`
+              ? `Distrito ${r.metadatos.distrito} - Enersa · Empresa incluida: ${r.empa_filtrada}`
               : `Distrito ${r.metadatos.distrito} - Enersa · Análisis por dimensiones seleccionadas`,
             bold: true, size: 23, font: "Calibri", color: "1A1A1A"
           })]
@@ -1462,14 +1479,14 @@
         bodyP(`Casos marcados “Fuera de término” con mayores tiempos de respuesta en el Distrito ${r.metadatos.distrito}. El exceso se calcula sobre el límite máximo de atención por zona (1 h 30 min urbano; 3 h rural).`, 19, 80),
         zHeading("Zona Urbana"),
         makeTable(
-          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
           r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
           [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
           [0, 11]
         ),
         zHeading("Zona Rural"),
         makeTable(
-          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
           r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
           [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
           [0, 11]
@@ -1573,7 +1590,7 @@
         if (r.EMPA) counts[r.EMPA] = (counts[r.EMPA] || 0) + 1;
       }
       const empas = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-      empaFilter.innerHTML = `<option value="">Todas las cuadrillas / EMPAs (${rows.length} casos · Informe general)</option>`;
+      empaFilter.innerHTML = `<option value="">Todas las empresas (${rows.length} casos · Informe general)</option>`;
       for (const e of empas) {
         const opt = document.createElement("option");
         opt.value = e;
@@ -1637,7 +1654,7 @@
       document.getElementById("resSubtitulo").textContent =
         `Período: ${r.metadatos.periodo} · ${graficosGenerados.length} gráficos generados · Archivo: ${ultimoDocxNombre}`;
       privacyBadgeContainer.innerHTML = empaSeleccionada
-        ? `<span class="privacy-badge">🔒 Filtrado exclusivo para ${empaSeleccionada} · No incluye datos de otras EMPAs</span>`
+        ? `<span class="privacy-badge">🔒 Filtrado exclusivo para ${empaSeleccionada} · No incluye datos de otras empresas</span>`
         : "";
 
       const totalUsuarios = (gUrb.usuarios || 0) + (gRur.usuarios || 0);
@@ -1708,10 +1725,10 @@
         label: `${tabsDef.length + 1}. Demoras excesivas`,
         html:
           `<div class="zone-title">Zona Urbana (Límite: 1 h 30 min)</div>` +
-          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
             r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11]) +
           `<div class="zone-title">Zona Rural (Límite: 3 h)</div>` +
-          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
             r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11])
       });
 
