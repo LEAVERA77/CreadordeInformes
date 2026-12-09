@@ -355,8 +355,12 @@
         <select id="empaFilter">
           <option value="">Todas las empresas (Informe general del distrito)</option>
         </select>
+        <label for="cuadrillaFilter" style="margin-top:10px;">🚚 Filtrar también por cuadrilla:</label>
+        <select id="cuadrillaFilter">
+          <option value="">Todas las cuadrillas</option>
+        </select>
         <div class="empa-filter-hint">
-          Si elegís una empresa específica, el informe y el archivo <code>.docx</code> incluirán <strong>únicamente</strong> sus datos, ocultando por completo el resto para envío confidencial.
+          El informe y el archivo <code>.docx</code> respetan ambos filtros; al seleccionar una empresa, la lista de cuadrillas se limita a esa empresa.
         </div>
       </div>
 
@@ -454,6 +458,7 @@
     const colChips = document.getElementById("colChips");
     const selectedCountTxt = document.getElementById("selectedCountTxt");
     const empaFilter = document.getElementById("empaFilter");
+    const cuadrillaFilter = document.getElementById("cuadrillaFilter");
     const privacyBadgeContainer = document.getElementById("privacyBadgeContainer");
 
     function showError(msg) { errorBox.textContent = msg; errorBox.style.display = "block"; }
@@ -488,6 +493,20 @@
       if (area.includes("SANTA ELENA")) return "ENERSA SANTA ELENA";
       if (area.includes("MARIA GRANDE")) return "MARÍA GRANDE - ENERSA";
       return "SITE";
+    }
+
+    function normalizarEstadoClimatico(valor) {
+      const estado = String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+      if (/\bNORMAL\b/.test(estado)) return "Normal";
+      if (/VIENT/.test(estado)) return /FUERT/.test(estado) ? "Vientos Fuertes" : "Vientos";
+      if (/TORMENT/.test(estado)) return "Tormenta";
+      if (/LLUV/.test(estado)) return "Lluvia";
+      if (/GRANIZ/.test(estado)) return "Granizo";
+      if (/NIEV/.test(estado)) return "Nieve";
+      if (/HELAD/.test(estado)) return "Helada";
+      if (/NEBLIN|NIEBL/.test(estado)) return "Neblina";
+      if (/RAFAG|SUDESTAD|INUND/.test(estado)) return "Otro evento meteorológico";
+      return "Sin dato";
     }
 
     function fmtHmTexto(min) {
@@ -615,6 +634,16 @@
 
           for (const it of items) {
             if (layoutNuevoIncidencias && detectedBins.length) {
+              // El PDF puede unir DESCRIPCION y ESTADO en un solo span; separar primero el clima.
+              if (it.x0 >= 372 && it.x0 < 410) {
+                const climaMatch = it.txt.match(/(vientos?\s+fuert\w*|vientos?|tormentas?|lluvias?|normal(?!izado)|granizo|nieve|heladas?|neblina|niebla|rafagas?|sudestada|inundacion)/i);
+                if (climaMatch) {
+                  const descripcion = it.txt.slice(0, climaMatch.index).trim();
+                  if (descripcion) rawObj.DESCRIPCION = rawObj.DESCRIPCION ? `${rawObj.DESCRIPCION} ${descripcion}` : descripcion;
+                  rawObj.ESTADO = rawObj.ESTADO ? `${rawObj.ESTADO} ${climaMatch[1]}` : climaMatch[1];
+                  continue;
+                }
+              }
               // En algunas filas PDF.js une DIRECCION y FECHA_RECIBIDO en un único span.
               if (it.x0 >= 300 && it.x0 < 338) {
                 const fechaMatch = it.txt.match(/(\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(?::\d{2})?)/);
@@ -661,7 +690,7 @@
       for (const raw of allRows) {
         const obj = {
           _raw: raw,
-          Distrito: "", LOCALIDAD: "", EMPA: "", Zona: "", Dia: "", Mes: "",
+          Distrito: "", LOCALIDAD: "", EMPA: "", Zona: "", Dia: "", Mes: "", Estado_clima: "Sin dato",
           MOTIVO_RECLAMO: "", N_Incidencia: "", Tiempo_asignacion: "", Tiempo_respuesta: "",
           Fecha_reclamo: "", Fecha_atencion: "", Anio: "", Area_tecnica: "", Empresa: "", Cuadrilla: "", Cuadrilla_fuente: "",
           Usuarios_afec: 0, En_termino: 0, Fuera_de_termino: 0,
@@ -688,6 +717,8 @@
           else if (low.includes("en término") || low.includes("en termino")) obj.En_termino = parseInt(v, 10) || 0;
           else if (low.includes("fuera de término") || low.includes("fuera de termino")) obj.Fuera_de_termino = parseInt(v, 10) || 0;
         }
+        // Limpiar ESTADO para que el análisis contenga solo fenómenos meteorológicos.
+        obj.Estado_clima = normalizarEstadoClimatico(raw.ESTADO || "");
         // En el nuevo formato, LOCALIZACIO contiene la zona como valor aunque el encabezado no diga "Zona".
         if (!['URBANO', 'RURAL'].includes(obj.Zona)) {
           const zonaEncontrada = Object.values(raw).map(v => String(v || '').trim().toUpperCase())
@@ -789,6 +820,7 @@
       const low = colName.trim().toLowerCase();
       if (low === "cuadrilla") return r.Cuadrilla_fuente || r.Cuadrilla || "(Sin cuadrilla)";
       if (low === "area_tecnica") return r.Empresa || r.Area_tecnica || "(Sin empresa)";
+      if (low === "estado") return r.Estado_clima || "Sin dato";
       if (low.includes("usuarios")) {
         const u = r.Usuarios_afec || 0;
         if (u === 0) return "0 usuarios";
@@ -842,9 +874,15 @@
       return res;
     }
 
-    function ejecutarAnalisis(selectedCols, empaSeleccionada = "") {
+    function ejecutarAnalisis(selectedCols, empaSeleccionada = "", cuadrillaFiltro = null) {
       const { rows: allRows, meta } = datosCargados;
-      const rows = empaSeleccionada ? allRows.filter(r => r.EMPA === empaSeleccionada) : allRows;
+      const rows = allRows.filter(r => {
+        const empresa = r.Empresa || r.EMPA || "";
+        const cuadrilla = r.Cuadrilla_fuente || r.Cuadrilla || "";
+        return (!empaSeleccionada || empresa === empaSeleccionada) &&
+          (!cuadrillaFiltro || (empresa === cuadrillaFiltro.empresa && cuadrilla === cuadrillaFiltro.codigo));
+      });
+      const cuadrillaSeleccionada = cuadrillaFiltro ? `${cuadrillaFiltro.empresa} · ${cuadrillaFiltro.codigo}` : "";
       const urb = rows.filter(r => r.Zona === "URBANO");
       const rur = rows.filter(r => r.Zona === "RURAL");
 
@@ -910,8 +948,12 @@
 
       // Síntesis ejecutiva
       const gUrb = generales[0], gRur = generales[1];
-      const alcanceTxt = empaSeleccionada
-        ? `exclusivamente de la empresa ${empaSeleccionada} en el Distrito ${meta.distrito}`
+      const alcanceFiltros = [
+        empaSeleccionada ? `empresa ${empaSeleccionada}` : "",
+        cuadrillaSeleccionada ? `cuadrilla ${cuadrillaSeleccionada}` : ""
+      ].filter(Boolean).join(" · ");
+      const alcanceTxt = alcanceFiltros
+        ? `exclusivamente de ${alcanceFiltros} en el Distrito ${meta.distrito}`
         : `asociadas al Distrito ${meta.distrito}`;
       const p1 =
         `Se analizaron ${rows.length} incidencias ${alcanceTxt}: ` +
@@ -928,7 +970,10 @@
       const p2 =
         `Este informe desglosa los indicadores según las dimensiones seleccionadas: ${colsTexto}. ` +
         (empaSeleccionada
-          ? `Los resultados corresponden de forma exclusiva a ${empaSeleccionada} (sin incluir otras empresas). `
+          ? `Los resultados corresponden exclusivamente a la empresa ${empaSeleccionada}. `
+          : "") +
+        (cuadrillaSeleccionada
+          ? `Se limitan además a la cuadrilla ${cuadrillaSeleccionada}; las tablas y gráficos no incorporan cuadrillas ajenas a este filtro. `
           : "") +
         notaAsignacion +
         `Las tasas fuera de término deben interpretarse junto con el volumen de casos y la complejidad operativa de cada zona.`;
@@ -959,8 +1004,8 @@
       }
       const totalVencidos = gUrb.fuera + gRur.fuera;
       const tasaGlobal = rows.length > 0 ? (totalVencidos / rows.length) * 100 : 0;
-      const focoAccion = empaSeleccionada
-        ? `Para la empresa ${empaSeleccionada}, se recomienda revisar la trazabilidad completa (aviso, asignación, despacho y arribo) de los reclamos con mayor exceso y reforzar la respuesta en los motivos y localidades con mayor tasa de vencimiento.`
+      const focoAccion = empaSeleccionada || cuadrillaSeleccionada
+        ? `Para ${[empaSeleccionada, cuadrillaSeleccionada].filter(Boolean).join(" · ")}, se recomienda revisar la trazabilidad completa (aviso, asignación, despacho y arribo) de los reclamos con mayor exceso y reforzar la respuesta en los motivos y localidades con mayor tasa de vencimiento.`
         : `A nivel distrital, se recomienda focalizar acciones correctivas sobre las empresas, localidades y motivos con tasas superiores al 25%, priorizando la auditoría de tiempos en los casos de demora excesiva para reducir los desvíos respecto a los límites de 1 h 30 min (urbano) y 3 h (rural).`;
       conclusiones.push(
         `En síntesis general, el ${fmtPctComa(100 - tasaGlobal)} de las incidencias analizadas fueron atendidas en término y el ${fmtPctComa(tasaGlobal)} (${totalVencidos} casos) excedieron los plazos establecidos. ${focoAccion}`
@@ -969,6 +1014,7 @@
       return {
         metadatos: meta,
         empa_filtrada: empaSeleccionada,
+        cuadrilla_filtrada: cuadrillaSeleccionada,
         total_incidencias: rows.length,
         columnas_seleccionadas: selectedCols,
         sintesis: [p1, p2],
@@ -1391,9 +1437,9 @@
           alignment: D.AlignmentType.CENTER,
           spacing: { before: 0, after: 60 },
           children: [new D.TextRun({
-            text: r.empa_filtrada
-              ? `Distrito ${r.metadatos.distrito} - Enersa · Empresa incluida: ${r.empa_filtrada}`
-              : `Distrito ${r.metadatos.distrito} - Enersa · Análisis por dimensiones seleccionadas`,
+            text: r.empa_filtrada || r.cuadrilla_filtrada
+              ? `Distrito ${r.metadatos.distrito} · ${[r.empa_filtrada, r.cuadrilla_filtrada].filter(Boolean).join(" · ")}`
+              : `Distrito ${r.metadatos.distrito} · Análisis por dimensiones seleccionadas`,
             bold: true, size: 23, font: "Calibri", color: "1A1A1A"
           })]
         }),
@@ -1479,14 +1525,14 @@
         bodyP(`Casos marcados “Fuera de término” con mayores tiempos de respuesta en el Distrito ${r.metadatos.distrito}. El exceso se calcula sobre el límite máximo de atención por zona (1 h 30 min urbano; 3 h rural).`, 19, 80),
         zHeading("Zona Urbana"),
         makeTable(
-          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla (PDF)", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
           r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
           [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
           [0, 11]
         ),
         zHeading("Zona Rural"),
         makeTable(
-          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla (PDF)", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
           r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
           [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
           [0, 11]
@@ -1599,19 +1645,45 @@
       }
     }
 
+    function renderCuadrillaFilter(rows, empresaSeleccionada = "") {
+      const anterior = cuadrillaFilter.value || "";
+      const subset = rows.filter(r => !empresaSeleccionada || (r.Empresa || r.EMPA) === empresaSeleccionada);
+      const counts = {};
+      for (const r of subset) {
+        const empresa = r.Empresa || r.EMPA || "Sin empresa";
+        const codigo = r.Cuadrilla_fuente || r.Cuadrilla || "";
+        if (!codigo) continue;
+        const clave = JSON.stringify({ empresa, codigo });
+        counts[clave] = (counts[clave] || 0) + 1;
+      }
+      const opciones = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+      const etiqueta = empresaSeleccionada ? `Todas las cuadrillas de ${empresaSeleccionada}` : "Todas las cuadrillas / empresas";
+      cuadrillaFilter.innerHTML = `<option value="">${etiqueta} (${subset.length} casos)</option>`;
+      for (const clave of opciones) {
+        const { empresa, codigo } = JSON.parse(clave);
+        const opt = document.createElement("option");
+        opt.value = clave;
+        opt.textContent = `${empresaSeleccionada ? "" : `${empresa} · `}${codigo} (${counts[clave]} casos)`;
+        cuadrillaFilter.appendChild(opt);
+      }
+      cuadrillaFilter.value = Object.prototype.hasOwnProperty.call(counts, anterior) ? anterior : "";
+    }
+
     function actualizarVistaResultados() {
       const selectedCols = getSelectedColumns();
       const empaSeleccionada = empaFilter.value || "";
-      const r = ejecutarAnalisis(selectedCols, empaSeleccionada);
+      let cuadrillaFiltro = null;
+      try { cuadrillaFiltro = cuadrillaFilter.value ? JSON.parse(cuadrillaFilter.value) : null; } catch (_) { cuadrillaFiltro = null; }
+      const cuadrillaSeleccionada = cuadrillaFiltro ? `${cuadrillaFiltro.empresa} · ${cuadrillaFiltro.codigo}` : "";
+      const r = ejecutarAnalisis(selectedCols, empaSeleccionada, cuadrillaFiltro);
       ultimoAnalisis = r;
 
       const slugDist = r.metadatos.distrito.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
-      if (empaSeleccionada) {
-        const slugEmpa = empaSeleccionada.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
-        ultimoDocxNombre = `Informe Calidad ${slugDist} - ${slugEmpa}.docx`;
-      } else {
-        ultimoDocxNombre = `Informe Calidad ${slugDist} Detallado.docx`;
-      }
+      const slugSeguro = texto => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+      const filtrosNombre = [empaSeleccionada, cuadrillaSeleccionada].filter(Boolean).map(slugSeguro);
+      ultimoDocxNombre = filtrosNombre.length
+        ? `Informe Calidad ${slugDist} - ${filtrosNombre.join(" - ")}.docx`
+        : `Informe Calidad ${slugDist} Detallado.docx`;
 
       // Generar todos los gráficos
       graficosGenerados = [];
@@ -1648,13 +1720,14 @@
       }
 
       const gUrb = r.generales[0], gRur = r.generales[1];
-      document.getElementById("resTitulo").textContent = empaSeleccionada
-        ? `Informe Exclusivo: ${empaSeleccionada} · Distrito ${r.metadatos.distrito}`
+      const filtrosActivos = [empaSeleccionada, cuadrillaSeleccionada].filter(Boolean).join(" · ");
+      document.getElementById("resTitulo").textContent = filtrosActivos
+        ? `Informe Filtrado: ${filtrosActivos} · Distrito ${r.metadatos.distrito}`
         : `Informe de Calidad de Servicio - Distrito ${r.metadatos.distrito} - Enersa`;
       document.getElementById("resSubtitulo").textContent =
         `Período: ${r.metadatos.periodo} · ${graficosGenerados.length} gráficos generados · Archivo: ${ultimoDocxNombre}`;
-      privacyBadgeContainer.innerHTML = empaSeleccionada
-        ? `<span class="privacy-badge">🔒 Filtrado exclusivo para ${empaSeleccionada} · No incluye datos de otras empresas</span>`
+      privacyBadgeContainer.innerHTML = filtrosActivos
+        ? `<span class="privacy-badge">🔒 Filtros aplicados: ${filtrosActivos} · No incluye datos ajenos al filtro</span>`
         : "";
 
       const totalUsuarios = (gUrb.usuarios || 0) + (gRur.usuarios || 0);
@@ -1725,10 +1798,10 @@
         label: `${tabsDef.length + 1}. Demoras excesivas`,
         html:
           `<div class="zone-title">Zona Urbana (Límite: 1 h 30 min)</div>` +
-          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla (PDF)", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
             r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11]) +
           `<div class="zone-title">Zona Rural (Límite: 3 h)</div>` +
-          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Empresa asignada", "Cuadrilla (PDF)", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
             r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11])
       });
 
@@ -1790,6 +1863,7 @@
         ultimoDocxNombre = `Informe Calidad ${slug} Detallado.docx`;
 
         renderEmpaFilter(extracted.rows);
+        renderCuadrillaFilter(extracted.rows, "");
         renderColumnSelector(extracted.analizables);
         uploadCard.style.display = "none";
         configCard.style.display = "block";
@@ -1831,7 +1905,11 @@
       updateSelectedCount();
     });
 
-    empaFilter.addEventListener("change", actualizarVistaResultados);
+    empaFilter.addEventListener("change", () => {
+      if (datosCargados) renderCuadrillaFilter(datosCargados.rows, empaFilter.value || "");
+      actualizarVistaResultados();
+    });
+    cuadrillaFilter.addEventListener("change", actualizarVistaResultados);
     document.getElementById("btnActualizarAnalisis").addEventListener("click", actualizarVistaResultados);
     document.getElementById("downloadBtn").addEventListener("click", descargarDocx);
     document.getElementById("btnCambiarPdf").addEventListener("click", () => {
