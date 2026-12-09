@@ -536,7 +536,7 @@
       if (empiezaConUna(loc, ["SANTA ELENA", "PIEDRAS BLANCAS", "HERNANDARIAS", "PUERTO ALGARROBO"])) {
         return "ENERSA SANTA ELENA";
       }
-      if (empiezaConUna(loc, ["MARIA GRANDE", "HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "SOSA", "TABOSSI", "VIALE", "ARROYO BURGOS", "ARROYO MATURRANGO", "RUTA 44"])) {
+      if (empiezaConUna(loc, ["MARIA GRANDE", "HASENKAMP", "EL PINGO", "CERRITO", "IRIGOYEN", "RURAL SOSA", "SOSA", "TABOSSI", "VIALE", "LA PAZ", "ARROYO BURGOS", "ARROYO MATURRANGO", "RUTA 44"])) {
         return "MARÍA GRANDE - ENERSA";
       }
       if (loc) return "SITE"; // Todas las demás localidades corresponden a SITE.
@@ -1136,7 +1136,7 @@
       const colsTexto = selectedCols.length ? selectedCols.join(", ") : "Indicadores generales";
       const usaAreaTecnica = datosCargados.rawCols.some(c => c.trim().toLowerCase() === "area_tecnica");
       const notaAsignacion = usaAreaTecnica
-        ? `La empresa se asigna por línea y localidad: Sauce de Luna pertenece a SITE y Bovril a Electro Bovril; las líneas Hasenkamp, El Pingo, Cerrito, Irigoyen, Rural Sosa, María Grande, Ruta 44 y Arroyo Maturrango a María Grande - Enersa; 5D41 Puerto Algarrobo a Enersa Santa Elena. MIFER y PBLCAS-MIF corresponden a Enersa Santa Elena; M.GRADE-01 a María Grande salvo las excepciones por localidad; BOVRIL-01/02 se asignan según localidad y BOV-RUR a SITE salvo en Bovril. Se consideran urbanas Alcaraz, Sauce de Luna y Sir Leonard en SITE; Bovril en Electro Bovril; Piedras Blancas, Santa Elena y Hernandarias en Enersa Santa Elena; María Grande, Hasenkamp y El Pingo en María Grande - Enersa. Sosa, Tabossi y Viale, y las demás localidades no enumeradas, se clasifican como rurales. `
+        ? `La empresa se asigna por línea y localidad: Sauce de Luna pertenece a SITE y Bovril a Electro Bovril; La Paz y las líneas Hasenkamp, El Pingo, Cerrito, Irigoyen, Rural Sosa, María Grande, Ruta 44 y Arroyo Maturrango a María Grande - Enersa; 5D41 Puerto Algarrobo a Enersa Santa Elena. MIFER y PBLCAS-MIF corresponden a Enersa Santa Elena; M.GRADE-01 a María Grande salvo las excepciones por localidad; BOVRIL-01/02 se asignan según localidad y BOV-RUR a SITE salvo en Bovril. Se consideran urbanas Alcaraz, Sauce de Luna y Sir Leonard en SITE; Bovril en Electro Bovril; Piedras Blancas, Santa Elena y Hernandarias en Enersa Santa Elena; María Grande, Hasenkamp y El Pingo en María Grande - Enersa. Sosa, Tabossi y Viale, y las demás localidades no enumeradas, se clasifican como rurales. `
         : "";
       const p2 =
         `Este informe desglosa los indicadores según las dimensiones seleccionadas: ${colsTexto}. ` +
