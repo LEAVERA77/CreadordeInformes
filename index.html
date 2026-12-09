@@ -226,7 +226,7 @@
       border-radius: 10px; padding: 14px; background: #fff;
     }
     .transformer-card h4 { margin-bottom: 8px; color: var(--primary-dark); }
-    .transformer-card p { margin: 5px 0; overflow-wrap: anywhere; }
+    .transformer-card p { margin: 5px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
     .transformer-data-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 10px; margin-top: 10px;
@@ -705,6 +705,12 @@
 
           for (const it of items) {
             if (layoutNuevoIncidencias && detectedBins.length) {
+              // OBSERVACIONES es una columna muy angosta en el PDF; su texto puede desbordar
+              // visualmente hacia la derecha. Asignar el span completo por su punto de inicio.
+              if (it.x0 >= 615 && it.x0 < 629) {
+                rawObj.OBSERVACIONES = rawObj.OBSERVACIONES ? `${rawObj.OBSERVACIONES} ${it.txt}` : it.txt;
+                continue;
+              }
               // El PDF puede unir DESCRIPCION y ESTADO en un solo span; separar primero el clima.
               if (it.x0 >= 372 && it.x0 < 410) {
                 const climaMatch = it.txt.match(/(vientos?\s+fuert\w*|vientos?|tormentas?|lluvias?|normal(?!izado)|granizo|nieve|heladas?|neblina|niebla|rafagas?|sudestada|inundacion)/i);
@@ -1826,7 +1832,7 @@
           tarjeta.appendChild(p);
         };
         agregarLinea("Elemento", elemento);
-        agregarLinea("Observaciones", observaciones || "Sin observaciones en el PDF");
+        agregarLinea("Observaciones completas", observaciones || "Sin observaciones en el PDF");
 
         const grilla = document.createElement("div");
         grilla.className = "transformer-data-grid";
