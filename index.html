@@ -177,6 +177,19 @@
     .empa-filter-hint {
       font-size: 0.82rem; color: var(--muted); width: 100%;
     }
+    .date-range-box {
+      display: flex; flex-wrap: wrap; align-items: end; gap: 12px;
+      background: #F8FBFD; border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 16px; margin-bottom: 18px;
+    }
+    .date-range-field { display: grid; gap: 5px; }
+    .date-range-field label { font-size: 0.88rem; font-weight: 700; color: var(--primary-dark); }
+    .date-range-field input {
+      min-width: 175px; padding: 8px 10px; border: 1.5px solid #9FC2CE;
+      border-radius: 8px; background: #fff; color: var(--text); font: inherit;
+    }
+    .date-range-hint { width: 100%; font-size: 0.82rem; color: var(--muted); }
+    .date-range-error { width: 100%; color: var(--red); font-size: 0.86rem; font-weight: 700; }
     .privacy-badge {
       display: inline-flex; align-items: center; gap: 6px;
       background: #E4F5EC; border: 1px solid #A9DFC2; color: #196B48;
@@ -220,7 +233,7 @@
       margin: 0 0 22px; padding: 16px; border: 1px solid var(--border);
       border-radius: 12px; background: #F8FBFD;
     }
-    .transformer-results { margin-top: 14px; display: grid; gap: 12px; }
+    .transformer-results { margin-top: 14px; display: none; gap: 12px; }
     .transformer-card {
       border: 1px solid var(--border); border-left: 4px solid var(--accent);
       border-radius: 10px; padding: 14px; background: #fff;
@@ -385,6 +398,20 @@
         </div>
       </div>
 
+      <div class="date-range-box" aria-label="Filtrar informe por rango de fechas">
+        <div class="date-range-field">
+          <label for="dateFrom">📅 Desde</label>
+          <input type="date" id="dateFrom" />
+        </div>
+        <div class="date-range-field">
+          <label for="dateTo">Hasta</label>
+          <input type="date" id="dateTo" />
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnLimpiarFechas">Limpiar fechas</button>
+        <p class="date-range-hint">Filtra por fecha de reclamo (incluye los dos extremos). Dejá ambos campos vacíos para incluir todo el período.</p>
+        <p class="date-range-error" id="dateRangeError" role="alert" style="display:none;"></p>
+      </div>
+
       <div class="col-chips" id="colChips"></div>
 
       <div class="config-actions">
@@ -494,6 +521,41 @@
       const m = String(str || "").trim().match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
       if (!m) return null;
       return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(m[3] || "0", 10) / 60);
+    }
+
+    function claveFechaISO(valor) {
+      const m = String(valor || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      const anio = Number(m[1]), mes = Number(m[2]), dia = Number(m[3]);
+      const clave = Date.UTC(anio, mes - 1, dia);
+      const fecha = new Date(clave);
+      return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia
+        ? clave : null;
+    }
+
+    function claveFechaReclamo(valor) {
+      const m = String(valor || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      if (!m) return null;
+      const dia = Number(m[1]), mes = Number(m[2]), anio = Number(m[3]);
+      const clave = Date.UTC(anio, mes - 1, dia);
+      const fecha = new Date(clave);
+      return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia
+        ? clave : null;
+    }
+
+    function cumpleRangoFechas(reclamo, desde, hasta) {
+      if (!desde && !hasta) return true;
+      const clave = claveFechaReclamo(reclamo);
+      if (clave === null) return false;
+      const desdeClave = desde ? claveFechaISO(desde) : null;
+      const hastaClave = hasta ? claveFechaISO(hasta) : null;
+      if (desde && desdeClave === null || hasta && hastaClave === null) return false;
+      return (desdeClave === null || clave >= desdeClave) && (hastaClave === null || clave <= hastaClave);
+    }
+
+    function fechaISOaTexto(valor) {
+      const m = String(valor || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
     }
 
     function normalizarEmpresa(areaTecnica, localidad, linea, cuadrillaFuente) {
@@ -1032,13 +1094,14 @@
       return res;
     }
 
-    function ejecutarAnalisis(selectedCols, empaSeleccionada = "", cuadrillaFiltro = null) {
+    function ejecutarAnalisis(selectedCols, empaSeleccionada = "", cuadrillaFiltro = null, fechaDesde = "", fechaHasta = "") {
       const { rows: allRows, meta } = datosCargados;
       const rows = allRows.filter(r => {
         const empresa = r.Empresa || r.EMPA || "";
         const cuadrilla = r.Cuadrilla_fuente || r.Cuadrilla || "";
         return (!empaSeleccionada || empresa === empaSeleccionada) &&
-          (!cuadrillaFiltro || (empresa === cuadrillaFiltro.empresa && cuadrilla === cuadrillaFiltro.codigo));
+          (!cuadrillaFiltro || (empresa === cuadrillaFiltro.empresa && cuadrilla === cuadrillaFiltro.codigo)) &&
+          cumpleRangoFechas(r.Fecha_reclamo, fechaDesde, fechaHasta);
       });
       const fechasReclamo = rows.map(r => {
         const m = String(r.Fecha_reclamo || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
@@ -1049,9 +1112,11 @@
         if (fecha.getUTCFullYear() !== anio || fecha.getUTCMonth() !== mes - 1 || fecha.getUTCDate() !== dia) return null;
         return { clave, texto: `${m[1]}/${m[2]}/${m[3]}` };
       }).filter(Boolean).sort((a, b) => a.clave - b.clave);
-      const rangoFechas = fechasReclamo.length
-        ? `Desde ${fechasReclamo[0].texto} hasta ${fechasReclamo[fechasReclamo.length - 1].texto}`
-        : "Fechas no disponibles";
+      const rangoFechas = fechaDesde || fechaHasta
+        ? `${fechaDesde ? `Desde ${fechaISOaTexto(fechaDesde)}` : "Desde el inicio del período"} hasta ${fechaHasta ? fechaISOaTexto(fechaHasta) : "el final del período"}`
+        : fechasReclamo.length
+          ? `Desde ${fechasReclamo[0].texto} hasta ${fechasReclamo[fechasReclamo.length - 1].texto}`
+          : "Fechas no disponibles";
       const cuadrillaSeleccionada = cuadrillaFiltro ? `${cuadrillaFiltro.empresa} · ${cuadrillaFiltro.codigo}` : "";
       const urb = rows.filter(r => r.Zona === "URBANO");
       const rur = rows.filter(r => r.Zona === "RURAL");
@@ -1855,17 +1920,34 @@
       return { retirado: extraerFicha(retirado), instalado: extraerFicha(instalado) };
     }
 
+    function alternarResultadosTransformadores() {
+      const contenedor = document.getElementById("transformerResults");
+      const boton = document.getElementById("btnBuscarTransformadores");
+      const abierto = contenedor.style.display === "grid";
+      if (abierto) {
+        contenedor.style.display = "none";
+        boton.textContent = "Buscar transformadores";
+        return;
+      }
+      contenedor.style.display = "grid";
+      boton.textContent = "Ocultar transformadores";
+      mostrarResultadosTransformadores();
+    }
+
     function mostrarResultadosTransformadores() {
       const contenedor = document.getElementById("transformerResults");
       contenedor.replaceChildren();
       const empresa = empaFilter.value || "";
       let filtroCuadrilla = null;
       try { filtroCuadrilla = cuadrillaFilter.value ? JSON.parse(cuadrillaFilter.value) : null; } catch (_) {}
+      const fechaDesde = document.getElementById("dateFrom").value;
+      const fechaHasta = document.getElementById("dateTo").value;
       const filas = (datosCargados?.rows || []).filter(fila => {
         const empresaFila = fila.Empresa || fila.EMPA || "";
         const cuadrillaFila = fila.Cuadrilla_fuente || fila.Cuadrilla || "";
         return (!empresa || empresaFila === empresa) &&
-          (!filtroCuadrilla || (empresaFila === filtroCuadrilla.empresa && cuadrillaFila === filtroCuadrilla.codigo));
+          (!filtroCuadrilla || (empresaFila === filtroCuadrilla.empresa && cuadrillaFila === filtroCuadrilla.codigo)) &&
+          cumpleRangoFechas(fila.Fecha_reclamo, fechaDesde, fechaHasta);
       });
       const transformadores = filas.filter(fila => /\bTRANSFORMADOR(?:ES)?\b/i.test(obtenerCampoRaw(fila, "ELEMENTO")));
       if (!transformadores.length) {
@@ -1968,12 +2050,26 @@
       let cuadrillaFiltro = null;
       try { cuadrillaFiltro = cuadrillaFilter.value ? JSON.parse(cuadrillaFilter.value) : null; } catch (_) { cuadrillaFiltro = null; }
       const cuadrillaSeleccionada = cuadrillaFiltro ? `${cuadrillaFiltro.empresa} · ${cuadrillaFiltro.codigo}` : "";
-      const r = ejecutarAnalisis(selectedCols, empaSeleccionada, cuadrillaFiltro);
+      const fechaDesde = document.getElementById("dateFrom").value;
+      const fechaHasta = document.getElementById("dateTo").value;
+      const dateRangeError = document.getElementById("dateRangeError");
+      if (fechaDesde && fechaHasta && fechaDesde > fechaHasta) {
+        dateRangeError.textContent = "La fecha inicial no puede ser posterior a la fecha final.";
+        dateRangeError.style.display = "block";
+        return;
+      }
+      dateRangeError.textContent = "";
+      dateRangeError.style.display = "none";
+      const r = ejecutarAnalisis(selectedCols, empaSeleccionada, cuadrillaFiltro, fechaDesde, fechaHasta);
       ultimoAnalisis = r;
 
       const slugDist = r.metadatos.distrito.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
       const slugSeguro = texto => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
-      const filtrosNombre = [empaSeleccionada, cuadrillaSeleccionada].filter(Boolean).map(slugSeguro);
+      const filtrosNombre = [
+        empaSeleccionada, cuadrillaSeleccionada,
+        fechaDesde ? `Desde_${fechaDesde}` : "",
+        fechaHasta ? `Hasta_${fechaHasta}` : ""
+      ].filter(Boolean).map(slugSeguro);
       ultimoDocxNombre = filtrosNombre.length
         ? `Informe Calidad ${slugDist} - ${filtrosNombre.join(" - ")}.docx`
         : `Informe Calidad ${slugDist} Detallado.docx`;
@@ -2125,6 +2221,9 @@
       });
 
       resultadosSection.style.display = "block";
+      if (document.getElementById("transformerResults").style.display === "grid") {
+        mostrarResultadosTransformadores();
+      }
     }
 
     async function handleFile(file) {
@@ -2204,7 +2303,14 @@
     });
     cuadrillaFilter.addEventListener("change", actualizarVistaResultados);
     document.getElementById("btnActualizarAnalisis").addEventListener("click", actualizarVistaResultados);
-    document.getElementById("btnBuscarTransformadores").addEventListener("click", mostrarResultadosTransformadores);
+    document.getElementById("dateFrom").addEventListener("change", actualizarVistaResultados);
+    document.getElementById("dateTo").addEventListener("change", actualizarVistaResultados);
+    document.getElementById("btnLimpiarFechas").addEventListener("click", () => {
+      document.getElementById("dateFrom").value = "";
+      document.getElementById("dateTo").value = "";
+      actualizarVistaResultados();
+    });
+    document.getElementById("btnBuscarTransformadores").addEventListener("click", alternarResultadosTransformadores);
     document.getElementById("downloadBtn").addEventListener("click", descargarDocx);
     document.getElementById("btnCambiarPdf").addEventListener("click", () => {
       fileInput.value = "";
