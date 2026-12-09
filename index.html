@@ -898,6 +898,18 @@
         return (!empaSeleccionada || empresa === empaSeleccionada) &&
           (!cuadrillaFiltro || (empresa === cuadrillaFiltro.empresa && cuadrilla === cuadrillaFiltro.codigo));
       });
+      const fechasReclamo = rows.map(r => {
+        const m = String(r.Fecha_reclamo || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+        if (!m) return null;
+        const dia = Number(m[1]), mes = Number(m[2]), anio = Number(m[3]);
+        const clave = Date.UTC(anio, mes - 1, dia);
+        const fecha = new Date(clave);
+        if (fecha.getUTCFullYear() !== anio || fecha.getUTCMonth() !== mes - 1 || fecha.getUTCDate() !== dia) return null;
+        return { clave, texto: `${m[1]}/${m[2]}/${m[3]}` };
+      }).filter(Boolean).sort((a, b) => a.clave - b.clave);
+      const rangoFechas = fechasReclamo.length
+        ? `Desde ${fechasReclamo[0].texto} hasta ${fechasReclamo[fechasReclamo.length - 1].texto}`
+        : "Fechas no disponibles";
       const cuadrillaSeleccionada = cuadrillaFiltro ? `${cuadrillaFiltro.empresa} · ${cuadrillaFiltro.codigo}` : "";
       const urb = rows.filter(r => r.Zona === "URBANO");
       const rur = rows.filter(r => r.Zona === "RURAL");
@@ -1029,6 +1041,7 @@
 
       return {
         metadatos: meta,
+        rango_fechas: rangoFechas,
         empa_filtrada: empaSeleccionada,
         cuadrilla_filtrada: cuadrillaSeleccionada,
         total_incidencias: rows.length,
@@ -1454,8 +1467,8 @@
           spacing: { before: 0, after: 60 },
           children: [new D.TextRun({
             text: r.empa_filtrada || r.cuadrilla_filtrada
-              ? `Distrito ${r.metadatos.distrito} · ${[r.empa_filtrada, r.cuadrilla_filtrada].filter(Boolean).join(" · ")}`
-              : `Distrito ${r.metadatos.distrito} · Análisis por dimensiones seleccionadas`,
+              ? `Distrito ${r.metadatos.distrito} · ${[r.empa_filtrada, r.cuadrilla_filtrada].filter(Boolean).join(" · ")} · ${r.rango_fechas}`
+              : `Distrito ${r.metadatos.distrito} · Análisis por dimensiones seleccionadas · ${r.rango_fechas}`,
             bold: true, size: 23, font: "Calibri", color: "1A1A1A"
           })]
         }),
@@ -1738,8 +1751,8 @@
       const gUrb = r.generales[0], gRur = r.generales[1];
       const filtrosActivos = [empaSeleccionada, cuadrillaSeleccionada].filter(Boolean).join(" · ");
       document.getElementById("resTitulo").textContent = filtrosActivos
-        ? `Informe Filtrado: ${filtrosActivos} · Distrito ${r.metadatos.distrito}`
-        : `Informe de Calidad de Servicio - Distrito ${r.metadatos.distrito} - Enersa`;
+        ? `Informe Filtrado: ${filtrosActivos} · Distrito ${r.metadatos.distrito} · ${r.rango_fechas}`
+        : `Informe de Calidad de Servicio - Distrito ${r.metadatos.distrito} - Enersa · ${r.rango_fechas}`;
       document.getElementById("resSubtitulo").textContent =
         `Período: ${r.metadatos.periodo} · ${graficosGenerados.length} gráficos generados · Archivo: ${ultimoDocxNombre}`;
       privacyBadgeContainer.innerHTML = filtrosActivos
