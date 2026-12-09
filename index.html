@@ -216,6 +216,27 @@
     .result-title p { color: var(--muted); font-size: 0.92rem; }
     .result-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
+    .transformer-tools {
+      margin: 0 0 22px; padding: 16px; border: 1px solid var(--border);
+      border-radius: 12px; background: #F8FBFD;
+    }
+    .transformer-results { margin-top: 14px; display: grid; gap: 12px; }
+    .transformer-card {
+      border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      border-radius: 10px; padding: 14px; background: #fff;
+    }
+    .transformer-card h4 { margin-bottom: 8px; color: var(--primary-dark); }
+    .transformer-card p { margin: 5px 0; overflow-wrap: anywhere; }
+    .transformer-data-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px; margin-top: 10px;
+    }
+    .transformer-data {
+      background: #F3F7FA; border-radius: 8px; padding: 10px 12px;
+    }
+    .transformer-data strong { display: block; color: var(--primary-dark); margin-bottom: 4px; }
+    .transformer-empty { color: var(--muted); margin: 10px 0 0; }
+
     .kpi-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 14px; margin-bottom: 22px;
@@ -397,6 +418,11 @@
         </div>
 
         <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="transformer-tools">
+          <button type="button" class="btn btn-secondary" id="btnBuscarTransformadores">Buscar transformadores</button>
+          <div id="transformerResults" class="transformer-results" aria-live="polite"></div>
+        </div>
 
         <div class="sintesis-box">
           <h3>Síntesis ejecutiva</h3>
@@ -1701,6 +1727,127 @@
       return `<div class="table-wrap"><table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>`;
     }
 
+    function normalizarNombreColumna(nombre) {
+      return String(nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase().replace(/[^A-Z0-9]/g, "");
+    }
+
+    function obtenerCampoRaw(fila, nombreColumna) {
+      const buscado = normalizarNombreColumna(nombreColumna);
+      const clave = Object.keys(fila?._raw || {}).find(k => normalizarNombreColumna(k) === buscado);
+      return clave ? String(fila._raw[clave] || "").trim() : "";
+    }
+
+    function extraerDetalleEquipoTransformador(observaciones) {
+      const texto = String(observaciones || "").replace(/\s+/g, " ").trim();
+      const marcaNuevo = /(?:^|\b)(?:nuevo|nueva|instalad[oa]s?|instal[oó]|colocad[oa]s?|coloc[oó]|montad[oa]s?|reemplazad[oa]s?)(?=$|[\s:;,.-])/i.exec(texto);
+      const marcaRetiro = /(?:^|\b)(?:retirad[oa]s?|retir[oó]|desmontad[oa]s?|desmont[oó]|extra[ií]d[oa]s?|se\s+retir[oó])(?=$|[\s:;,.-])/i.exec(texto);
+      let retirado = "";
+      let instalado = "";
+
+      if (marcaRetiro) {
+        const inicio = marcaRetiro.index + marcaRetiro[0].length;
+        const fin = marcaNuevo && marcaNuevo.index > inicio ? marcaNuevo.index : texto.length;
+        retirado = texto.slice(inicio, fin).replace(/^\s*[:;,.-]+\s*/, "").trim();
+      }
+      if (marcaNuevo) {
+        instalado = texto.slice(marcaNuevo.index + marcaNuevo[0].length)
+          .replace(/^\s*(?:o\s+colocado)?\s*[:;,.-]+\s*/i, "").trim();
+      }
+
+      function extraerFicha(segmento) {
+        if (!segmento) return { kva: "", marca: "", numero: "" };
+        const kvaMatch = segmento.match(/(\d+(?:[.,]\d+)?)\s*k\s*v\s*a\b/i);
+        const numeroMatch = segmento.match(/\b(?:N[º°.]|NRO\.?|N(?:U|Ú)M(?:E|É)RO|SERIE)\s*[:#=\-]?\s*([A-Z0-9][A-Z0-9./-]*)/i);
+        let marca = segmento
+          .replace(/\b(?:transformador|retirad[oa]s?|retir[oó]|desmontad[oa]s?|desmont[oó]|extra[ií]d[oa]s?|nuevo|nueva|instalad[oa]s?|instal[oó]|colocad[oa]s?|coloc[oó]|montad[oa]s?|reemplazad[oa]s?)\b/gi, " ")
+          .replace(/\bmarca\b\s*[:=\-]?/gi, " ")
+          .replace(/\d+(?:[.,]\d+)?\s*k\s*v\s*a\b/gi, " ")
+          .replace(/\b(?:N[º°.]|NRO\.?|N(?:U|Ú)M(?:E|É)RO|SERIE)\s*[:#=\-]?\s*[A-Z0-9][A-Z0-9./-]*/gi, " ")
+          .replace(/\b\d+(?:[.,]\d+)?\s*v\b/gi, " ")
+          .replace(/\bP\s*\/\s*\d+\b/gi, " ")
+          .replace(/\b(?:de|con|un|una)\b/gi, " ")
+          .replace(/[,:;()\[\]{}]+/g, " ")
+          .replace(/\s+/g, " ").trim().replace(/^[-–—\s]+|[-–—\s]+$/g, "")
+          .replace(/\s+(?:y|e)(?:\s+se)?$/i, "").trim();
+        return {
+          kva: kvaMatch ? kvaMatch[1].replace(",", ".") : "",
+          marca,
+          numero: numeroMatch ? numeroMatch[1].replace(/[.,;]+$/, "") : ""
+        };
+      }
+
+      return { retirado: extraerFicha(retirado), instalado: extraerFicha(instalado) };
+    }
+
+    function mostrarResultadosTransformadores() {
+      const contenedor = document.getElementById("transformerResults");
+      contenedor.replaceChildren();
+      const empresa = empaFilter.value || "";
+      let filtroCuadrilla = null;
+      try { filtroCuadrilla = cuadrillaFilter.value ? JSON.parse(cuadrillaFilter.value) : null; } catch (_) {}
+      const filas = (datosCargados?.rows || []).filter(fila => {
+        const empresaFila = fila.Empresa || fila.EMPA || "";
+        const cuadrillaFila = fila.Cuadrilla_fuente || fila.Cuadrilla || "";
+        return (!empresa || empresaFila === empresa) &&
+          (!filtroCuadrilla || (empresaFila === filtroCuadrilla.empresa && cuadrillaFila === filtroCuadrilla.codigo));
+      });
+      const transformadores = filas.filter(fila => /\bTRANSFORMADOR(?:ES)?\b/i.test(obtenerCampoRaw(fila, "ELEMENTO")));
+      if (!transformadores.length) {
+        const aviso = document.createElement("p");
+        aviso.className = "transformer-empty";
+        aviso.textContent = filas.length
+          ? "No se encontraron filas con TRANSFORMADOR en la columna ELEMENTO dentro de los filtros actuales."
+          : "No hay incidencias en el filtro seleccionado.";
+        contenedor.appendChild(aviso);
+        return;
+      }
+
+      const encabezado = document.createElement("p");
+      encabezado.className = "transformer-empty";
+      encabezado.textContent = `Se encontraron ${transformadores.length} incidencias con TRANSFORMADOR en ELEMENTO. Los datos se extraen de OBSERVACIONES; los campos no identificados se muestran como “No identificado”.`;
+      contenedor.appendChild(encabezado);
+
+      for (const fila of transformadores) {
+        const elemento = obtenerCampoRaw(fila, "ELEMENTO") || "Transformador";
+        const observaciones = obtenerCampoRaw(fila, "OBSERVACIONES");
+        const detalle = extraerDetalleEquipoTransformador(observaciones);
+        const tarjeta = document.createElement("article");
+        tarjeta.className = "transformer-card";
+        const titulo = document.createElement("h4");
+        titulo.textContent = `Incidencia ${fila.N_Incidencia || "—"} · ${fila.LOCALIDAD || "Localidad no disponible"}`;
+        tarjeta.appendChild(titulo);
+
+        const agregarLinea = (etiqueta, valor) => {
+          const p = document.createElement("p");
+          const strong = document.createElement("strong");
+          strong.textContent = `${etiqueta}: `;
+          p.append(strong, document.createTextNode(valor || "No identificado"));
+          tarjeta.appendChild(p);
+        };
+        agregarLinea("Elemento", elemento);
+        agregarLinea("Observaciones", observaciones || "Sin observaciones en el PDF");
+
+        const grilla = document.createElement("div");
+        grilla.className = "transformer-data-grid";
+        for (const [tituloEquipo, ficha] of [["Retirado", detalle.retirado], ["Instalado / colocado", detalle.instalado]]) {
+          const caja = document.createElement("div");
+          caja.className = "transformer-data";
+          const strong = document.createElement("strong");
+          strong.textContent = tituloEquipo;
+          caja.appendChild(strong);
+          for (const [campo, valor] of [["KVA", ficha.kva], ["Marca", ficha.marca], ["Número", ficha.numero]]) {
+            const p = document.createElement("p");
+            p.textContent = `${campo}: ${valor || "No identificado"}`;
+            caja.appendChild(p);
+          }
+          grilla.appendChild(caja);
+        }
+        tarjeta.appendChild(grilla);
+        contenedor.appendChild(tarjeta);
+      }
+    }
+
     function renderEmpaFilter(rows) {
       const counts = {};
       for (const r of rows) {
@@ -1982,6 +2129,7 @@
     });
     cuadrillaFilter.addEventListener("change", actualizarVistaResultados);
     document.getElementById("btnActualizarAnalisis").addEventListener("click", actualizarVistaResultados);
+    document.getElementById("btnBuscarTransformadores").addEventListener("click", mostrarResultadosTransformadores);
     document.getElementById("downloadBtn").addEventListener("click", descargarDocx);
     document.getElementById("btnCambiarPdf").addEventListener("click", () => {
       fileInput.value = "";
