@@ -460,9 +460,9 @@
     function hideError() { errorBox.style.display = "none"; errorBox.textContent = ""; }
 
     function parseTiempoMin(str) {
-      const m = String(str || "").trim().match(/^(\d+):(\d{1,2})(?::\d{1,2})?$/);
+      const m = String(str || "").trim().match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
       if (!m) return null;
-      return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+      return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(m[3] || "0", 10) / 60);
     }
 
     function fmtHmTexto(min) {
@@ -491,6 +491,13 @@
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const allRows = [];
       let detectedCols = [];
+      let detectedColCenters = [];
+      let detectedEmpaColX0 = null;
+      let detectedZonaColX1 = null;
+      let detectedEmpaColName = null;
+      let detectedZonaColName = null;
+      let layoutNuevoIncidencias = false;
+      let detectedBins = [];
 
       for (let pNum = 1; pNum <= pdf.numPages; pNum++) {
         const page = await pdf.getPage(pNum);
@@ -519,7 +526,7 @@
         }
         if (rows.length < 2) continue;
 
-        let headerIdx = 0;
+        let headerIdx = -1;
         for (let i = 0; i < Math.min(5, rows.length); i++) {
           const joined = rows[i].items.map(it => it.txt.toLowerCase()).join(" ");
           if (joined.includes("distrito") && (joined.includes("localidad") || joined.includes("zona"))) {
@@ -528,24 +535,78 @@
           }
         }
 
-        const headerItems = [...rows[headerIdx].items].sort((a, b) => a.x0 - b.x0);
-        const colNames = headerItems.map(it => it.txt);
-        if (!detectedCols.length) detectedCols = colNames;
-        const colCenters = headerItems.map(it => (it.x0 + it.x1) / 2);
-
-        let empaColX0 = null, zonaColX1 = null, empaColName = null, zonaColName = null;
-        for (const h of headerItems) {
-          const low = h.txt.toLowerCase();
-          if (low.includes("empa")) { empaColX0 = h.x0; empaColName = h.txt; }
-          if (low === "zona") { zonaColX1 = h.x1; zonaColName = h.txt; }
+        // Algunos reportes solo imprimen encabezados en la primera página.
+        // Conservamos sus columnas y coordenadas para leer las páginas siguientes.
+        if (headerIdx >= 0) {
+          const headerItems = [...rows[headerIdx].items].sort((a, b) => a.x0 - b.x0);
+          const headerText = headerItems.map(it => it.txt.toLowerCase()).join(" ");
+          layoutNuevoIncidencias = headerText.includes("fecha_recibido") || headerText.includes("tiempo_solucion");
+          detectedEmpaColX0 = null;
+          detectedZonaColX1 = null;
+          detectedEmpaColName = null;
+          detectedZonaColName = null;
+          if (layoutNuevoIncidencias) {
+            // Disposición del reporte detallado (encabezados fusionados y encabezado solo en página 1).
+            detectedBins = [
+              [50, 67, "DISTRITO"], [67, 95, "AREA_TECNICA"], [95, 131, "LOCALIDAD"],
+              [131, 159, "ALIMENTADOR_TRAFO"], [159, 208, "LINEA"], [208, 221, "CIRCUITO"],
+              [221, 235, "Zona"], [235, 254, "ANIO"], [254, 262, "N_Incidencia"],
+              [262, 275, "DEFECTO"], [275, 299, "MOTIVO"], [299, 305, "USUARIOS_AFEC"],
+              [305, 319, "DIRECCION"], [319, 338, "FECHA_RECIBIDO"], [338, 358, "FECHA_ATENDIDO"],
+              [358, 372, "CUADRILLA"], [372, 385, "DESCRIPCION"], [385, 394, "ESTADO"],
+              [394, 421, "TIEMPO_SOLUCION"], [421, 453, "FECHA_REGISTRO_ATENDIDO"],
+              [453, 487, "TIEMPO_REGISTRO_SOLUCION"], [487, 500, "AGRUPACION"],
+              [500, 553, "CAUSA"], [553, 601, "ELEMENTO"], [601, 615, "FALLA"],
+              [615, 629, "OBSERVACIONES"], [629, 642, "OPERADOR"], [642, 656, "OPERADOR_COD"],
+              [656, 690, "INICIO_ATENCION_INCIDENCIA"], [690, 704, "ASIGNACION"],
+              [704, 717, "LLEGADA"], [717, 752, "LOCALIZACION_DEFECTO_FALLA"],
+              [752, 784, "DESASIGNACION_CUADRILLA"]
+            ];
+            detectedCols = detectedBins.map(b => b[2]);
+            detectedColCenters = detectedBins.map(b => (b[0] + b[1]) / 2);
+          } else {
+            detectedCols = headerItems.map(it => it.txt);
+            detectedColCenters = headerItems.map(it => (it.x0 + it.x1) / 2);
+            for (const h of headerItems) {
+              const low = h.txt.toLowerCase();
+              if (low.includes("empa")) { detectedEmpaColX0 = h.x0; detectedEmpaColName = h.txt; }
+              if (low === "zona") { detectedZonaColX1 = h.x1; detectedZonaColName = h.txt; }
+            }
+          }
+        } else if (!detectedCols.length) {
+          continue;
         }
 
-        for (let r = headerIdx + 1; r < rows.length; r++) {
+        const colNames = detectedCols;
+        const colCenters = detectedColCenters;
+        const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
+        const empaColX0 = detectedEmpaColX0, zonaColX1 = detectedZonaColX1;
+        const empaColName = detectedEmpaColName, zonaColName = detectedZonaColName;
+
+        for (let r = startRow; r < rows.length; r++) {
           const items = [...rows[r].items].sort((a, b) => a.x0 - b.x0);
           const rawObj = {};
           for (const c of colNames) rawObj[c] = "";
 
           for (const it of items) {
+            if (layoutNuevoIncidencias && detectedBins.length) {
+              // En algunas filas PDF.js une DIRECCION y FECHA_RECIBIDO en un único span.
+              if (it.x0 >= 300 && it.x0 < 338) {
+                const fechaMatch = it.txt.match(/(\d{2}\/\d{2}\/\d{4}\s+\d{2}:\d{2}(?::\d{2})?)/);
+                if (fechaMatch) {
+                  const direccion = it.txt.slice(0, fechaMatch.index).trim();
+                  if (direccion) rawObj.DIRECCION = rawObj.DIRECCION ? `${rawObj.DIRECCION} ${direccion}` : direccion;
+                  rawObj.FECHA_RECIBIDO = rawObj.FECHA_RECIBIDO ? `${rawObj.FECHA_RECIBIDO} ${fechaMatch[1]}` : fechaMatch[1];
+                  continue;
+                }
+              }
+              const xc = (it.x0 + it.x1) / 2;
+              const bin = detectedBins.find(([x0, x1]) => xc >= x0 && xc < x1);
+              if (!bin) continue;
+              const col = bin[2];
+              rawObj[col] = rawObj[col] ? `${rawObj[col]} ${it.txt}` : it.txt;
+              continue;
+            }
             const mMerged = it.txt.match(/^(.+?)\s+(URBANO|RURAL)$/i);
             if (
               mMerged && empaColX0 !== null && zonaColX1 !== null &&
@@ -577,6 +638,7 @@
           _raw: raw,
           Distrito: "", LOCALIDAD: "", EMPA: "", Zona: "", Dia: "", Mes: "",
           MOTIVO_RECLAMO: "", N_Incidencia: "", Tiempo_asignacion: "", Tiempo_respuesta: "",
+          Fecha_reclamo: "", Fecha_atencion: "", Anio: "", Area_tecnica: "", Cuadrilla: "",
           Usuarios_afec: 0, En_termino: 0, Fuera_de_termino: 0,
           Asignacion_min: null, Respuesta_min: null
         };
@@ -588,17 +650,47 @@
           else if (low === "zona") obj.Zona = v.trim().toUpperCase();
           else if (low === "dia" || low === "día") obj.Dia = v.trim();
           else if (low === "mes") obj.Mes = v.trim();
+          else if (low.includes("area_tecnica") || low.includes("área técnica")) obj.Area_tecnica = v.trim();
+          else if (low === "cuadrilla") obj.Cuadrilla = v.trim();
+          else if (low === "anio" || low === "año") obj.Anio = v.trim();
+          else if (low.includes("fecha_recibido") || low.includes("fecha recibido")) obj.Fecha_reclamo = v.trim();
+          else if (low.includes("fecha_atendido") || low.includes("fecha atendido")) obj.Fecha_atencion = v.trim();
           else if (low.includes("motivo")) obj.MOTIVO_RECLAMO = v.trim();
-          else if (low.includes("incidencia")) obj.N_Incidencia = v.trim();
+          else if (low.includes("incidencia") && !low.includes("inicio_atencion")) obj.N_Incidencia = v.trim();
           else if (low.includes("asignacion") || low.includes("asignación")) obj.Tiempo_asignacion = v.trim();
-          else if (low.includes("respuesta")) obj.Tiempo_respuesta = v.trim();
+          else if (low.includes("tiempo_solucion") || low.includes("tiempo solución") || low.includes("respuesta")) obj.Tiempo_respuesta = v.trim();
           else if (low.includes("usuarios")) obj.Usuarios_afec = parseInt(v, 10) || 0;
           else if (low.includes("en término") || low.includes("en termino")) obj.En_termino = parseInt(v, 10) || 0;
           else if (low.includes("fuera de término") || low.includes("fuera de termino")) obj.Fuera_de_termino = parseInt(v, 10) || 0;
         }
+        // En el nuevo formato, LOCALIZACIO contiene la zona como valor aunque el encabezado no diga "Zona".
+        if (!['URBANO', 'RURAL'].includes(obj.Zona)) {
+          const zonaEncontrada = Object.values(raw).map(v => String(v || '').trim().toUpperCase())
+            .find(v => v === 'URBANO' || v === 'RURAL');
+          if (zonaEncontrada) obj.Zona = zonaEncontrada;
+        }
+        // En el PDF nuevo el encabezado de incidencia puede venir fusionado con DEFECTO.
+        const idCapturado = obj.N_Incidencia.match(/20\d{2}-\d{4,6}|\b\d{5,6}\b/);
+        if (idCapturado) {
+          obj.N_Incidencia = idCapturado[0];
+          if (!obj.N_Incidencia.startsWith('20') && obj.Anio) obj.N_Incidencia = `${obj.Anio}-${obj.N_Incidencia}`;
+        }
+        if (!obj.EMPA) obj.EMPA = obj.Area_tecnica || obj.Cuadrilla;
         if (obj.Zona === "URBANO" || obj.Zona === "RURAL") {
           obj.Asignacion_min = parseTiempoMin(obj.Tiempo_asignacion);
           obj.Respuesta_min = parseTiempoMin(obj.Tiempo_respuesta);
+          // El formato nuevo no trae un indicador de vencimiento; se calcula con el límite de cada zona.
+          const tieneFueraExplicito = detectedCols.some(c => /fuera de t[eé]rmino/i.test(c));
+          if (!tieneFueraExplicito && obj.Respuesta_min !== null) {
+            const limite = obj.Zona === 'URBANO' ? LIMITE_URBANO_MIN : LIMITE_RURAL_MIN;
+            obj.Fuera_de_termino = obj.Respuesta_min > limite ? 1 : 0;
+            obj.En_termino = obj.Fuera_de_termino ? 0 : 1;
+          }
+          const mRec = obj.Fecha_reclamo.match(/(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2})/);
+          if (mRec) {
+            const [dd, mm, yyyy] = mRec[1].split('/').map(Number);
+            obj.Dia_semana = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][new Date(yyyy, mm - 1, dd).getDay()];
+          } else obj.Dia_semana = '';
           normalized.push(obj);
         }
       }
@@ -765,7 +857,12 @@
           .slice(0, 8)
           .map(r => ({
             incidencia: r.N_Incidencia,
+            fecha_reclamo: r.Fecha_reclamo || "—",
+            dia: r.Dia_semana || "—",
+            fecha_atencion: r.Fecha_atencion || "—",
             localidad: r.LOCALIDAD,
+            area_tecnica: r.Area_tecnica || "—",
+            cuadrilla: r.Cuadrilla || "—",
             empa: r.EMPA,
             motivo: r.MOTIVO_RECLAMO,
             usuarios: r.Usuarios_afec,
@@ -1344,17 +1441,17 @@
         bodyP(`Casos marcados “Fuera de término” con mayores tiempos de respuesta en el Distrito ${r.metadatos.distrito}. El exceso se calcula sobre el límite máximo de atención por zona (1 h 30 min urbano; 3 h rural).`, 19, 80),
         zHeading("Zona Urbana"),
         makeTable(
-          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
-          r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
-          [14, 14, 15, 16, 10, 10, 9, 12],
-          [0, 7]
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
+          [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
+          [0, 11]
         ),
         zHeading("Zona Rural"),
         makeTable(
-          ["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
-          r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
-          [14, 14, 15, 16, 10, 10, 9, 12],
-          [0, 7]
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
+          [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
+          [0, 11]
         ),
 
         hHeading(`${secNum + 1}. Conclusión`, 260),
@@ -1590,11 +1687,11 @@
         label: `${tabsDef.length + 1}. Demoras excesivas`,
         html:
           `<div class="zone-title">Zona Urbana (Límite: 1 h 30 min)</div>` +
-          buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
-            r.demoras_urb.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 7]) +
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+            r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11]) +
           `<div class="zone-title">Zona Rural (Límite: 3 h)</div>` +
-          buildHtmlTable(["N.º incidencia", "Localidad", "EMPA / guardia", "Motivo", "Usuarios afec.", "Respuesta", "Límite", "Exceso"],
-            r.demoras_rur.map(x => [x.incidencia, x.localidad, x.empa, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 7])
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+            r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11])
       });
 
       tabsDef.push({
