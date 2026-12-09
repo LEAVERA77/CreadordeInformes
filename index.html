@@ -351,9 +351,9 @@
       </div>
 
       <div class="empa-filter-box">
-        <label for="empaFilter">🏢 Filtrar informe por EMPA a cargo de guardia:</label>
+        <label for="empaFilter">🏢 Filtrar informe por cuadrilla / EMPA:</label>
         <select id="empaFilter">
-          <option value="">Todas las EMPAs (Informe general del distrito)</option>
+          <option value="">Todas las cuadrillas / EMPAs (Informe general del distrito)</option>
         </select>
         <div class="empa-filter-hint">
           Si elegís una EMPA específica, el informe y el archivo <code>.docx</code> incluirán <strong>únicamente</strong> los datos de esa EMPA, ocultando por completo el resto para envío confidencial.
@@ -431,11 +431,11 @@
     ]);
 
     const COLUMNAS_ESPECIALES_SIEMPRE_INCLUIDAS = new Set([
-      "zona", "usuarios_afec", "tiempo asignacion (hs)", "tiempo respuesta"
+      "zona", "usuarios_afec", "tiempo asignacion (hs)", "tiempo respuesta", "cuadrilla"
     ]);
 
     const COLUMNAS_RECOMENDADAS_PATTERNS = [
-      "empa", "localidad", "motivo", "zona", "usuarios_afec", "asignacion", "respuesta"
+      "empa", "localidad", "motivo", "zona", "usuarios_afec", "asignacion", "respuesta", "cuadrilla"
     ];
 
     let datosCargados = null;       // { rows, rawCols, analizables, meta, fileName }
@@ -463,6 +463,29 @@
       const m = String(str || "").trim().match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
       if (!m) return null;
       return parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + (parseInt(m[3] || "0", 10) / 60);
+    }
+
+    function normalizarCuadrilla(areaTecnica, cuadrillaFuente, localidad) {
+      const area = String(areaTecnica || "").trim().toUpperCase();
+      const localidadUpper = String(localidad || "").trim().toUpperCase();
+      const raw = String(cuadrillaFuente || "").trim().toUpperCase().replace(/\s+/g, " ");
+      if (!raw) return "";
+
+      // Cuadrillas SITE: conservar los cuatro códigos tal como figuran en el listado del usuario.
+      if (/^BOV-RUR-0[12]$/.test(raw)) return raw;
+      if (/^BOVRIL-0[12]$/.test(raw)) {
+        if (area.includes("SITE")) return raw;
+        if (area.includes("BOVRIL")) return "BOVRIL URBANO - ELECTRO BOVRIL";
+        return `REVISAR · ${raw}`;
+      }
+      if (raw === "PBLCAS-MIF") return "PIEDRAS BLANCAS - MIFER";
+      if (raw === "M.GRADE-01" || raw === "MGRADE-01") return "MARÍA GRANDE - ENERSA";
+      if (/^MIFER-0[12]$/.test(raw)) {
+        return area.includes("SANTA ELENA") || localidadUpper.includes("SANTA ELENA")
+          ? "SANTA ELENA - MIFER"
+          : "PIEDRAS BLANCAS - MIFER";
+      }
+      return `REVISAR · ${raw}`;
     }
 
     function fmtHmTexto(min) {
@@ -638,7 +661,7 @@
           _raw: raw,
           Distrito: "", LOCALIDAD: "", EMPA: "", Zona: "", Dia: "", Mes: "",
           MOTIVO_RECLAMO: "", N_Incidencia: "", Tiempo_asignacion: "", Tiempo_respuesta: "",
-          Fecha_reclamo: "", Fecha_atencion: "", Anio: "", Area_tecnica: "", Cuadrilla: "",
+          Fecha_reclamo: "", Fecha_atencion: "", Anio: "", Area_tecnica: "", Cuadrilla: "", Cuadrilla_fuente: "",
           Usuarios_afec: 0, En_termino: 0, Fuera_de_termino: 0,
           Asignacion_min: null, Respuesta_min: null
         };
@@ -675,7 +698,9 @@
           obj.N_Incidencia = idCapturado[0];
           if (!obj.N_Incidencia.startsWith('20') && obj.Anio) obj.N_Incidencia = `${obj.Anio}-${obj.N_Incidencia}`;
         }
-        if (!obj.EMPA) obj.EMPA = obj.Area_tecnica || obj.Cuadrilla;
+        obj.Cuadrilla_fuente = obj.Cuadrilla;
+        if (obj.Cuadrilla) obj.Cuadrilla = normalizarCuadrilla(obj.Area_tecnica, obj.Cuadrilla_fuente, obj.LOCALIDAD);
+        if (!obj.EMPA) obj.EMPA = obj.Cuadrilla || obj.Area_tecnica;
         if (obj.Zona === "URBANO" || obj.Zona === "RURAL") {
           obj.Asignacion_min = parseTiempoMin(obj.Tiempo_asignacion);
           obj.Respuesta_min = parseTiempoMin(obj.Tiempo_respuesta);
@@ -756,6 +781,7 @@
 
     function categoriaParaColumna(r, colName) {
       const low = colName.trim().toLowerCase();
+      if (low === "cuadrilla") return r.Cuadrilla || "(Sin cuadrilla)";
       if (low.includes("usuarios")) {
         const u = r.Usuarios_afec || 0;
         if (u === 0) return "0 usuarios";
@@ -878,7 +904,7 @@
       // Síntesis ejecutiva
       const gUrb = generales[0], gRur = generales[1];
       const alcanceTxt = empaSeleccionada
-        ? `exclusivamente de la EMPA/guardia ${empaSeleccionada} en el Distrito ${meta.distrito}`
+        ? `exclusivamente de la cuadrilla/EMPA ${empaSeleccionada} en el Distrito ${meta.distrito}`
         : `asociadas al Distrito ${meta.distrito}`;
       const p1 =
         `Se analizaron ${rows.length} incidencias ${alcanceTxt}: ` +
@@ -1441,14 +1467,14 @@
         bodyP(`Casos marcados “Fuera de término” con mayores tiempos de respuesta en el Distrito ${r.metadatos.distrito}. El exceso se calcula sobre el límite máximo de atención por zona (1 h 30 min urbano; 3 h rural).`, 19, 80),
         zHeading("Zona Urbana"),
         makeTable(
-          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
           r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
           [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
           [0, 11]
         ),
         zHeading("Zona Rural"),
         makeTable(
-          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          ["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
           r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]),
           [7, 12, 6, 12, 10, 9, 9, 10, 6, 7, 6, 6],
           [0, 11]
@@ -1552,7 +1578,7 @@
         if (r.EMPA) counts[r.EMPA] = (counts[r.EMPA] || 0) + 1;
       }
       const empas = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-      empaFilter.innerHTML = `<option value="">Todas las EMPAs (${rows.length} casos · Informe general)</option>`;
+      empaFilter.innerHTML = `<option value="">Todas las cuadrillas / EMPAs (${rows.length} casos · Informe general)</option>`;
       for (const e of empas) {
         const opt = document.createElement("option");
         opt.value = e;
@@ -1687,10 +1713,10 @@
         label: `${tabsDef.length + 1}. Demoras excesivas`,
         html:
           `<div class="zone-title">Zona Urbana (Límite: 1 h 30 min)</div>` +
-          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
             r.demoras_urb.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11]) +
           `<div class="zone-title">Zona Rural (Límite: 3 h)</div>` +
-          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
+          buildHtmlTable(["N.º", "Fecha/hora reclamo", "Día", "Fecha/hora atención", "Localidad", "Área técnica (PDF)", "Cuadrilla", "Motivo", "Usuarios", "Respuesta", "Límite", "Exceso"],
             r.demoras_rur.map(x => [x.incidencia, x.fecha_reclamo, x.dia, x.fecha_atencion, x.localidad, x.area_tecnica, x.cuadrilla, x.motivo, x.usuarios, x.respuesta, x.limite, x.exceso]), [0, 11])
       });
 
