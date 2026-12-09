@@ -613,6 +613,7 @@
       let detectedZonaColName = null;
       let layoutNuevoIncidencias = false;
       let detectedBins = [];
+      let detectedCamposTransformador = [];
 
       for (let pNum = 1; pNum <= pdf.numPages; pNum++) {
         const page = await pdf.getPage(pNum);
@@ -679,6 +680,22 @@
             ];
             detectedCols = detectedBins.map(b => b[2]);
             detectedColCenters = detectedBins.map(b => (b[0] + b[1]) / 2);
+
+            // Para identificar ELEMENTO y OBSERVACIONES_SERVICIO usamos los encabezados reales
+            // del PDF; sus posiciones cambian entre versiones y el texto de observaciones desborda.
+            const normalizarEncabezado = txt => String(txt || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+            const headersPorX = headerItems.map(it => ({
+              nombre: normalizarEncabezado(it.txt), centro: (it.x0 + it.x1) / 2
+            })).sort((a, b) => a.centro - b.centro);
+            detectedCamposTransformador = [];
+            for (const nombre of ["ELEMENTO", "OBSERVACIONESSERVICIO"]) {
+              const idx = headersPorX.findIndex(h => h.nombre === nombre);
+              if (idx < 0) continue;
+              const centro = headersPorX[idx].centro;
+              const x0 = idx > 0 ? (headersPorX[idx - 1].centro + centro) / 2 : centro - 20;
+              const x1 = idx + 1 < headersPorX.length ? (centro + headersPorX[idx + 1].centro) / 2 : centro + 40;
+              detectedCamposTransformador.push({ nombre: nombre === "ELEMENTO" ? "ELEMENTO" : "OBSERVACIONES_SERVICIO", x0, x1 });
+            }
           } else {
             detectedCols = headerItems.map(it => it.txt.trim().toLowerCase() === "anio" ? "AÑO" : it.txt);
             detectedColCenters = headerItems.map(it => (it.x0 + it.x1) / 2);
@@ -705,7 +722,15 @@
 
           for (const it of items) {
             if (layoutNuevoIncidencias && detectedBins.length) {
-              // OBSERVACIONES es una columna muy angosta en el PDF; su texto puede desbordar
+              // Usar la posición inicial del span mantiene completo el texto de servicio aunque
+              // su extensión visual llegue a las columnas siguientes.
+              const campoTransformador = detectedCamposTransformador.find(c => it.x0 >= c.x0 && it.x0 < c.x1);
+              if (campoTransformador) {
+                rawObj[campoTransformador.nombre] = rawObj[campoTransformador.nombre]
+                  ? `${rawObj[campoTransformador.nombre]} ${it.txt}` : it.txt;
+                continue;
+              }
+              // OBSERVACIONES es una columna muy angosta en versiones anteriores; su texto puede desbordar.
               // visualmente hacia la derecha. Asignar el span completo por su punto de inicio.
               if (it.x0 >= 615 && it.x0 < 629) {
                 rawObj.OBSERVACIONES = rawObj.OBSERVACIONES ? `${rawObj.OBSERVACIONES} ${it.txt}` : it.txt;
@@ -1811,12 +1836,12 @@
 
       const encabezado = document.createElement("p");
       encabezado.className = "transformer-empty";
-      encabezado.textContent = `Se encontraron ${transformadores.length} incidencias con TRANSFORMADOR en ELEMENTO. Los datos se extraen de OBSERVACIONES; los campos no identificados se muestran como “No identificado”.`;
+      encabezado.textContent = `Se encontraron ${transformadores.length} incidencias con TRANSFORMADOR en ELEMENTO. Se muestra OBSERVACIONES_SERVICIO completa (o OBSERVACIONES en archivos anteriores) y se extraen los datos identificables del equipo.`;
       contenedor.appendChild(encabezado);
 
       for (const fila of transformadores) {
         const elemento = obtenerCampoRaw(fila, "ELEMENTO") || "Transformador";
-        const observaciones = obtenerCampoRaw(fila, "OBSERVACIONES");
+        const observaciones = obtenerCampoRaw(fila, "OBSERVACIONES_SERVICIO") || obtenerCampoRaw(fila, "OBSERVACIONES");
         const detalle = extraerDetalleEquipoTransformador(observaciones);
         const tarjeta = document.createElement("article");
         tarjeta.className = "transformer-card";
@@ -1832,7 +1857,7 @@
           tarjeta.appendChild(p);
         };
         agregarLinea("Elemento", elemento);
-        agregarLinea("Observaciones completas", observaciones || "Sin observaciones en el PDF");
+        agregarLinea("OBSERVACIONES_SERVICIO completa", observaciones || "Sin observaciones de servicio en el PDF");
 
         const grilla = document.createElement("div");
         grilla.className = "transformer-data-grid";
