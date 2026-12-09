@@ -457,7 +457,7 @@
     const COLUMNAS_EXCLUIDAS = new Set([
       "distrito", "n° incidencia", "n°incidencia", "direccion", "dirección",
       "en término", "en termino", "fuera de término", "fuera de termino",
-      "observaciones", "defecto_falla", "temperatura", "precipitaciones", "mes"
+      "observaciones", "observaciones_servicio", "observaciones_causa", "defecto_falla", "temperatura", "precipitaciones", "mes"
     ]);
 
     const COLUMNAS_ESPECIALES_SIEMPRE_INCLUIDAS = new Set([
@@ -614,6 +614,8 @@
       let layoutNuevoIncidencias = false;
       let detectedBins = [];
       let detectedCamposTransformador = [];
+      let detectedDynamicBins = [];
+      let usarColumnasDinamicas = false;
 
       for (let pNum = 1; pNum <= pdf.numPages; pNum++) {
         const page = await pdf.getPage(pNum);
@@ -681,9 +683,43 @@
             detectedCols = detectedBins.map(b => b[2]);
             detectedColCenters = detectedBins.map(b => (b[0] + b[1]) / 2);
 
+            // Algunas versiones nuevas ubican las columnas en coordenadas distintas a las del
+            // esquema fijo. Si el PDF trae encabezados identificables, derivar los rangos desde ellos.
+            const normalizarEncabezadoDinamico = txt => String(txt || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+              .toUpperCase().replace(/[^A-Z0-9]/g, "");
+            const nombresColumnas = {
+              DISTRITO: "DISTRITO", AREATECNICA: "AREA_TECNICA", LOCALIDAD: "LOCALIDAD",
+              LOCALIZACION: "Zona", LOCALIZACIN: "Zona", ANIOINCIDENCIA: "AÑO", AOINCIDENCIA: "AÑO",
+              NROINCIDENCIA: "N_Incidencia",
+              DEFECTOFALLA: "DEFECTO", MOTIVORECLAMO: "MOTIVO_RECLAMO", USUARIOSAFEC: "USUARIOS_AFEC",
+              DIRECCION: "DIRECCION", FECHARECIBIDO: "FECHA_RECIBIDO", FECHAATENDIDO: "FECHA_ATENDIDO",
+              CUADRILLA: "CUADRILLA", ESTADOTIEMPO: "ESTADO", TIEMPOSOLUCION: "TIEMPO_SOLUCION",
+              FECHAREGISTROATENDIDO: "FECHA_REGISTRO_ATENDIDO", TIEMPOREGISTROSOLUCION: "TIEMPO_REGISTRO_SOLUCION",
+              AGRUPACION: "AGRUPACION", CAUSA: "CAUSA", ELEMENTO: "ELEMENTO", FALLA: "FALLA",
+              OBSERVACIONESCAUSA: "OBSERVACIONES_CAUSA", OBSERVACIONESSERVICIO: "OBSERVACIONES_SERVICIO",
+              OPERADORCOD: "OPERADOR_COD", OPERADORCALLCENTER: "OPERADOR_CALL_CENTER"
+            };
+            const cabecerasMapeadas = headerItems.map(it => ({
+              nombre: nombresColumnas[normalizarEncabezadoDinamico(it.txt)], x: it.x0
+            })).filter(it => it.nombre).sort((a, b) => a.x - b.x);
+            const cabecerasUnicas = cabecerasMapeadas.filter((it, i, all) => all.findIndex(x => x.nombre === it.nombre) === i);
+            const nombresDisponibles = new Set(cabecerasUnicas.map(it => it.nombre));
+            usarColumnasDinamicas = ["DISTRITO", "AREA_TECNICA", "LOCALIDAD", "Zona", "FECHA_RECIBIDO", "CUADRILLA"]
+              .every(nombre => nombresDisponibles.has(nombre));
+            if (usarColumnasDinamicas) {
+              detectedDynamicBins = cabecerasUnicas.map((it, i) => ({
+                nombre: it.nombre,
+                x0: it.x - 1.5,
+                x1: i + 1 < cabecerasUnicas.length ? cabecerasUnicas[i + 1].x - 1.5 : it.x + 50
+              }));
+              detectedCols = detectedDynamicBins.map(b => b.nombre);
+              detectedColCenters = detectedDynamicBins.map(b => (b.x0 + b.x1) / 2);
+            }
+
             // Para identificar ELEMENTO y OBSERVACIONES_SERVICIO usamos los encabezados reales
             // del PDF; sus posiciones cambian entre versiones y el texto de observaciones desborda.
-            const normalizarEncabezado = txt => String(txt || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+            const normalizarEncabezado = txt => String(txt || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+              .toUpperCase().replace(/[^A-Z0-9]/g, "");
             const headersPorX = headerItems.map(it => ({
               nombre: normalizarEncabezado(it.txt), centro: (it.x0 + it.x1) / 2
             })).sort((a, b) => a.centro - b.centro);
@@ -722,6 +758,14 @@
 
           for (const it of items) {
             if (layoutNuevoIncidencias && detectedBins.length) {
+              if (usarColumnasDinamicas) {
+                const columnaDinamica = detectedDynamicBins.find(c => it.x0 >= c.x0 && it.x0 < c.x1);
+                if (columnaDinamica) {
+                  rawObj[columnaDinamica.nombre] = rawObj[columnaDinamica.nombre]
+                    ? `${rawObj[columnaDinamica.nombre]} ${it.txt}` : it.txt;
+                }
+                continue;
+              }
               // Usar la posición inicial del span mantiene completo el texto de servicio aunque
               // su extensión visual llegue a las columnas siguientes.
               const campoTransformador = detectedCamposTransformador.find(c => it.x0 >= c.x0 && it.x0 < c.x1);
